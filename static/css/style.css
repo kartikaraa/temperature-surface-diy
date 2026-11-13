@@ -1,0 +1,60 @@
+:root {
+  --bg: #f2f4f6;
+  --surface: #ffffff;
+  --ink: #1b2530;
+  --muted: #5d6b79;
+  --line: #d9dfe5;
+  --hist: #1f6f8b;      /* data historis */
+  --forecast: #e4572e;  /* data forecast */
+  --radius: 6px;
+  --gap: 1rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#12181e; --surface:#1b232b; --ink:#e7ecf0; --muted:#9aa8b5; --line:#2c3844; }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: "IBM Plex Sans", system-ui, sans-serif; line-height: 1.5;
+}
+h1 { font-size: 1.35rem; margin: 0; font-weight: 600; }
+h2 { font-size: 1rem; margin: 0 0 .75rem; font-weight: 600; }
+
+/* Header */
+#dashboard-header {
+  display: flex; flex-wrap: wrap; gap: var(--gap);
+  align-items: end; justify-content: space-between;
+  padding: 1rem max(1.5rem, calc((100% - 1100px) / 2)); background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.filters { display: flex; flex-wrap: wrap; gap: var(--gap); }
+.filters label { display: flex; flex-direction: column; font-size: .8rem; color: var(--muted); gap: .25rem; }
+.filters select {
+  min-width: 11rem; padding: .45rem .6rem; font: inherit; color: var(--ink);
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+}
+:focus-visible { outline: 2px solid var(--hist); outline-offset: 2px; }
+
+/* Konten: satu kolom, scroll ke bawah, lebar dibatasi */
+.container {
+  width: min(100% - 3rem, 1100px);
+  margin: 0 auto;
+  padding: var(--gap) 0 2rem;
+  display: flex; flex-direction: column; gap: var(--gap);
+}
+.container > section {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 1rem; min-width: 0;
+}
+
+/* KPI 2x2 */
+.kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem; }
+.kpi-card { border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem; min-height: 5.5rem; }
+
+/* Chart & map */
+.chart-box { position: relative; height: 340px; }
+#map { height: 420px; border-radius: var(--radius); }
+
+/* Pesan kosong / error (dipakai semua section lewat renderMessage) */
+.state-msg { color: var(--muted); font-size: .9rem; padding: 1rem 0; }
+
