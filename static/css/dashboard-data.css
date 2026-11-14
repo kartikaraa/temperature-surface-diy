@@ -1,0 +1,104 @@
+/* Tambahan tampilan untuk modul yang membaca CSV. */
+.chart-box {
+  position: relative;
+  width: 100%;
+  min-height: 300px;
+  height: 360px;
+}
+
+#map {
+  width: 100%;
+  min-height: 420px;
+  height: 58vh;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.kpi-label,
+.model-metric-label {
+  display: block;
+  margin-bottom: 8px;
+  color: #667085;
+  font-size: 0.9rem;
+}
+
+.kpi-value,
+.model-metric-value {
+  display: block;
+  font-size: 1.45rem;
+  font-weight: 600;
+}
+
+.kpi-description {
+  display: block;
+  margin-top: 6px;
+  color: #667085;
+}
+
+.model-performance-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.model-metric-card {
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.model-performance-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 12px 0 24px;
+}
+
+.model-performance-table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+.model-performance-table th,
+.model-performance-table td {
+  padding: 9px 11px;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: left;
+}
+
+.model-performance-table th {
+  background: #f8fafc;
+}
+
+.model-performance-table tr.is-selected {
+  background: #fff4e8;
+}
+
+.model-performance-subtitle,
+.model-performance-selected,
+.historical-data-note,
+.map-data-note {
+  color: #667085;
+  font-size: 0.9rem;
+}
+
+.model-horizon-chart {
+  height: 430px;
+  margin-bottom: 24px;
+}
+
+.dashboard-error {
+  padding: 12px 16px;
+  border: 1px solid #e2a0a0;
+  border-radius: 8px;
+  color: #8b1e1e;
+  background: #fff5f5;
+}
+
+@media (max-width: 700px) {
+  .chart-box { height: 300px; }
+  #map { min-height: 350px; height: 50vh; }
+  .model-horizon-chart { height: 380px; }
+}

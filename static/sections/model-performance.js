@@ -1,28 +1,74 @@
-// Section: Performa model forecast
-// Container: #model-performance-content
-// Endpoint : /api/model-performance
-//
-// REQUIREMENT
-// - Container #model-performance-content (kosong, bebas dirancang).
-// - Tampilkan metrik evaluasi model terpilih (contoh: MAE, RMSE, MAPE, R²),
-//   idealnya perbandingan antar model dalam tabel atau chart.
+import { getData } from "../js/store.js";
 
-import { fetchJSON, renderMessage } from "../store.js";
+const container = document.querySelector("#model-performance-content");
 
-const el = document.querySelector("#model-performance-content");
-
-export function init() {
-  // TODO: buat instance chart/peta di sini (sekali saja).
+function numberOrNull(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 }
 
-export async function update(filters) {
-  // filters = { region, period, model }
-  try {
-    const data = await fetchJSON("/api/model-performance", filters);
-    // TODO: render data ke container
-    console.log("[model-performance]", data);
-  } catch (err) {
-    renderMessage(el, "Data tidak dapat dimuat.");
-    throw err;
+function format(value, digits = 3) {
+  const number = numberOrNull(value);
+  return number === null ? "-" : number.toFixed(digits);
+}
+
+function renderMetrics(row) {
+  const heading = document.createElement("h3");
+  heading.textContent = "Perbandingan Performa Model";
+  container.appendChild(heading);
+
+  const cards = document.createElement("div");
+  cards.className = "model-performance-cards";
+  [
+    { label: "RMSE", value: `${format(row.RMSE)} °C` },
+    { label: "MAE", value: `${format(row.MAE)} °C` },
+    { label: "Bias", value: `${format(row.Bias)} °C` },
+    { label: "R² LST", value: format(row["R2 LST"]) },
+  ].forEach((item) => {
+    const card = document.createElement("div");
+    card.className = "model-metric-card";
+    const label = document.createElement("span");
+    label.className = "model-metric-label";
+    label.textContent = item.label;
+    const value = document.createElement("strong");
+    value.className = "model-metric-value";
+    value.textContent = item.value;
+    card.append(label, value);
+    cards.appendChild(card);
+  });
+  container.appendChild(cards);
+}
+
+export function init() {
+  if (!container) {
+    console.error("Container #model-performance-content tidak ditemukan.");
+    return;
   }
+  container.textContent = "Memuat evaluasi model...";
+}
+
+export async function update(filters = {}) {
+  if (!container) return;
+  const { metrics, forecast } = getData();
+  container.replaceChildren();
+  let selectedMetricModel = filters.model;
+  if (selectedMetricModel === "Model terpilih") {
+    const counts = new Map();
+    forecast.forEach((row) => {
+      const model = row.model_terpilih;
+      if (model) counts.set(model, (counts.get(model) || 0) + 1);
+    });
+    selectedMetricModel = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "LightGBM";
+  }
+  const selected = metrics.find((row) => row.model === selectedMetricModel)
+    || metrics.find((row) => row.model === "LightGBM")
+    || metrics[0];
+  if (!selected) {
+    const empty = document.createElement("p");
+    empty.textContent = "Data metrik performa belum tersedia.";
+    container.appendChild(empty);
+    return;
+  }
+  renderMetrics(selected);
 }

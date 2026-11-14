@@ -1,31 +1,50 @@
 // Entry point: inisialisasi semua section dan hubungkan ke filter.
-// Setiap section di static/js/sections/ wajib mengekspor:
-//   init()            -> dipanggil sekali saat halaman dimuat
-//   update(filters)   -> dipanggil setiap filter berubah (dan sekali di awal)
 
-import { getFilters, onFilterChange } from "./store.js";
-import * as header from "./sections/header.js";
-import * as kpi from "./sections/kpi.js";
-import * as historicalForecast from "./sections/historical-forecast.js";
-import * as spatialMap from "./sections/spatial-map.js";
-import * as regionalComparison from "./sections/regional-comparison.js";
-import * as modelPerformance from "./sections/model-performance.js";
+import { getFilters, loadDashboardData, onFilterChange } from "./store.js";
 
-const sections = [kpi, historicalForecast, spatialMap, regionalComparison, modelPerformance];
+import * as header from "../sections/header.js";
+import * as spatialMap from "../sections/spatial-map.js";
+import * as regionalComparison from "../sections/regional-comparison.js";
+import * as modelPerformance from "../sections/model-performance.js";
 
+const sections = [
+    { name: "Spatial map", module: spatialMap },
+    { name: "Regional comparison", module: regionalComparison },
+    { name: "Model performance", module: modelPerformance },
+];
+
+// Memperbarui seluruh section setiap kali filter berubah
 async function refreshAll(filters) {
-  // allSettled: error di satu section tidak mematikan section lain
-  const results = await Promise.allSettled(sections.map((s) => s.update(filters)));
-  results.forEach((r, i) => {
-    if (r.status === "rejected") console.error(`Section #${i} gagal update:`, r.reason);
-  });
+
+    const results = await Promise.allSettled(
+        sections.map(({ module }) => module.update(filters))
+    );
+
+    results.forEach((r, i) => {
+        if (r.status === "rejected") {
+            console.error(`Section ${sections[i].name} gagal diperbarui:`, r.reason);
+        }
+    });
 }
 
+// Inisialisasi dashboard
 async function start() {
-  await header.init();                 // header mengisi opsi filter & state awal
-  sections.forEach((s) => s.init());
-  onFilterChange(refreshAll);
-  refreshAll(getFilters());
+    await loadDashboardData({ includeHistoricalData: false });
+
+    await header.init();
+    sections.forEach(({ module }) => module.init());
+
+    // Menghubungkan perubahan filter dengan seluruh section
+    onFilterChange(refreshAll);
+
+    // Memuat data awal
+    await refreshAll(getFilters());
 }
 
-start();
+start().catch((error) => {
+  console.error("Dashboard gagal diinisialisasi:", error);
+  const message = document.createElement("p");
+  message.className = "dashboard-error";
+  message.textContent = `Dashboard gagal memuat data: ${error.message}. Periksa lokasi CSV dan jalankan dashboard melalui server lokal.`;
+  document.querySelector("main")?.prepend(message);
+});

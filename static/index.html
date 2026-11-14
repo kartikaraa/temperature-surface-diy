@@ -9,13 +9,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 
-  <!-- Leaflet (peta) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/dashboard-data.css">
 </head>
 <body>
-
-  <!-- Header -->
   <header id="dashboard-header">
     <h1>Suhu Permukaan Daratan (LST) Daerah Istimewa Yogyakarta</h1>
     <div class="filters">
@@ -32,8 +30,6 @@
   </header>
 
   <main class="container">
-
-    <!-- KPI Cards (grid 2x2) -->
     <section id="kpi-section">
       <h2>Ringkasan</h2>
       <div class="kpi-grid">
@@ -44,37 +40,29 @@
       </div>
     </section>
 
-    <!-- Historical vs Forecast -->
     <section id="historical-forecast">
       <h2>Historis dan forecast</h2>
       <div class="chart-box"><canvas id="chart-historical-forecast"></canvas></div>
     </section>
 
-    <!-- Spatial Map -->
     <section id="spatial-map">
       <h2>Peta sebaran LST</h2>
       <div id="map"></div>
     </section>
 
-    <!-- Regional Comparison -->
     <section id="regional-comparison">
       <h2>Perbandingan kabupaten/kota</h2>
       <div class="chart-box"><canvas id="chart-regional"></canvas></div>
     </section>
 
-    <!-- Model Performance -->
     <section id="model-performance">
       <h2>Performa model</h2>
       <div id="model-performance-content"></div>
     </section>
-
   </main>
 
-  <!-- Library eksternal -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <!-- Entry point (ES module) -->
-  <script type="module" src="/static/js/main.js"></script>
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>
