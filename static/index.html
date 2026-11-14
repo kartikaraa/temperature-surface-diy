@@ -10,8 +10,8 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="./css/style.css">
-  <link rel="stylesheet" href="./css/dashboard-data.css">
+  <link rel="stylesheet" href="/static/css/style.css" type="text/css">
+  <link rel="stylesheet" href="/static/css/dashboard-data.css" type="text/css">
 </head>
 <body>
   <header id="dashboard-header">
@@ -45,6 +45,11 @@
       <div class="chart-box"><canvas id="chart-historical-forecast"></canvas></div>
     </section>
 
+    <section id="model-performance">
+      <h2>Performa model</h2>
+      <div id="model-performance-content"></div>
+    </section>
+
     <section id="spatial-map">
       <h2>Peta sebaran LST</h2>
       <div id="map"></div>
@@ -54,15 +59,10 @@
       <h2>Perbandingan kabupaten/kota</h2>
       <div class="chart-box"><canvas id="chart-regional"></canvas></div>
     </section>
-
-    <section id="model-performance">
-      <h2>Performa model</h2>
-      <div id="model-performance-content"></div>
-    </section>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="/static/js/main.js"></script>
 </body>
 </html>

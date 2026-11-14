@@ -6,11 +6,15 @@ import * as header from "../sections/header.js";
 import * as spatialMap from "../sections/spatial-map.js";
 import * as regionalComparison from "../sections/regional-comparison.js";
 import * as modelPerformance from "../sections/model-performance.js";
+import * as historicalForecast from "../sections/historical-forecast.js";
+import * as kpi from "../sections/kpi.js";
 
 const sections = [
     { name: "Spatial map", module: spatialMap },
     { name: "Regional comparison", module: regionalComparison },
     { name: "Model performance", module: modelPerformance },
+    { name: "Historical vs forecast", module: historicalForecast },
+    { name: "KPI", module: kpi },
 ];
 
 // Memperbarui seluruh section setiap kali filter berubah
@@ -29,7 +33,7 @@ async function refreshAll(filters) {
 
 // Inisialisasi dashboard
 async function start() {
-    await loadDashboardData({ includeHistoricalData: false });
+    await loadDashboardData({ includeHistoricalData: true });
 
     await header.init();
     sections.forEach(({ module }) => module.init());

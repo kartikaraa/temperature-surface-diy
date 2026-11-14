@@ -1,14 +1,15 @@
-import {
-  getFilteredForecastRows,
-  getForecastValue,
-  normalizeRegion,
-  toNumber,
-} from "../js/store.js";
+import { loadHistory, normalizeRegion, toNumber } from "../js/store.js";
+
+// Nama kolom di data historis (parquet). Sesuaikan bila berbeda.
+const COL_LST = "LST_C";
+const COL_LAT = "lat";
+const COL_LON = "lon";
 
 const mapElement = document.querySelector("#map");
 let map = null;
 let markerLayer = null;
 let legendControl = null;
+let lastKey = null;
 
 const PALETTE = [
   "#2c7bb6", "#00a6ca", "#00ccbc", "#90eb9d", "#ffff8c",
@@ -27,7 +28,7 @@ function updateLegend(min, max) {
   legendControl = L.control({ position: "bottomright" });
   legendControl.onAdd = () => {
     const box = L.DomUtil.create("div", "lst-map-legend");
-    box.style.cssText = "background:#fff;padding:8px 10px;border-radius:6px;box-shadow:0 1px 5px #0003;font-size:12px;";
+    box.style.cssText = "background:#fff;color:#1b2530;padding:8px 10px;border-radius:6px;box-shadow:0 1px 5px #0003;font-size:12px;";
     const title = document.createElement("strong");
     title.textContent = "LST (°C)";
     const ramp = document.createElement("div");
@@ -50,23 +51,31 @@ function updateLegend(min, max) {
   legendControl.addTo(map);
 }
 
-function popupContent(row, value, filters) {
+function popupContent({ row, value, lat, lon }) {
   const container = document.createElement("div");
   const title = document.createElement("strong");
   title.textContent = row.kabkota || "Titik grid";
-  const lines = [
-    `LST: ${value.toFixed(2)} °C`,
-    `Periode: ${row.periode || filters.period || "-"}`,
-    `Model: ${filters.model === "Model terpilih" ? (row.model_terpilih || "Model terpilih") : (filters.model || "-")}`,
-    `Koordinat: ${toNumber(row.lat)?.toFixed(5) ?? "-"}, ${toNumber(row.lon)?.toFixed(5) ?? "-"}`,
-  ];
   container.appendChild(title);
-  lines.forEach((line) => {
+  [
+    `LST historis: ${value.toFixed(2)} °C`,
+    `Periode: ${row.periode ?? "-"}`,
+    `Koordinat: ${lat.toFixed(5)}, ${lon.toFixed(5)}`,
+  ].forEach((line) => {
     const paragraph = document.createElement("div");
     paragraph.textContent = line;
     container.appendChild(paragraph);
   });
   return container;
+}
+
+function setNote(text) {
+  let note = mapElement.parentElement?.querySelector(".map-data-note");
+  if (!note && mapElement.parentElement) {
+    note = document.createElement("p");
+    note.className = "map-data-note";
+    mapElement.parentElement.appendChild(note);
+  }
+  if (note) note.textContent = text;
 }
 
 export function init() {
@@ -91,11 +100,25 @@ export async function update(filters = {}) {
   if (!map) init();
   if (!map) return;
 
-  const rows = getFilteredForecastRows(filters).filter((row) =>
-    Number.isFinite(toNumber(row.lon)) && Number.isFinite(toNumber(row.lat))
-  );
-  const points = rows.map((row) => ({ row, value: getForecastValue(row, filters.model) }))
-    .filter((item) => Number.isFinite(item.value));
+  // Peta historis tidak bergantung pada model, jadi perubahan model tidak perlu render ulang.
+  const key = `${filters.period}|${filters.region}`;
+  if (key === lastKey) return;
+
+  // Selalu ambil seluruh DIY: warna tetap konsisten antar wilayah, wilayah terpilih
+  // cukup disorot di sini, dan ganti wilayah tidak memicu request baru (cache per periode).
+  // Periode "all" diganti periode terbaru di loadHistory().
+  const rows = await loadHistory({ period: filters.period, region: "all" });
+  lastKey = key;
+
+  const points = rows
+    .map((row) => ({
+      row,
+      value: toNumber(row[COL_LST]),
+      lat: toNumber(row[COL_LAT]),
+      lon: toNumber(row[COL_LON]),
+    }))
+    .filter((p) => Number.isFinite(p.value) && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+
   let min = Infinity;
   let max = -Infinity;
   points.forEach(({ value }) => {
@@ -107,44 +130,41 @@ export async function update(filters = {}) {
     max = NaN;
   }
 
+  const selectedRegion = filters.region && filters.region !== "all"
+    ? normalizeRegion(filters.region)
+    : null;
+  const isSelected = (p) => selectedRegion && normalizeRegion(p.row.kabkota) === selectedRegion;
+
   if (markerLayer) map.removeLayer(markerLayer);
   markerLayer = L.layerGroup();
   const renderer = L.canvas({ padding: 0.5 });
 
-  points.forEach(({ row, value }) => {
-    const region = normalizeRegion(row.kabkota);
-    const selectedRegion = filters.region && filters.region !== "all"
-      ? normalizeRegion(filters.region)
-      : null;
-    const selected = selectedRegion && region === selectedRegion;
-    const marker = L.circleMarker([toNumber(row.lat), toNumber(row.lon)], {
+  points.forEach((p) => {
+    const selected = isSelected(p);
+    const marker = L.circleMarker([p.lat, p.lon], {
       renderer,
       radius: selected ? 4 : 3,
-      fillColor: getColor(value, min, max),
+      fillColor: getColor(p.value, min, max),
       stroke: false,
       fillOpacity: selectedRegion && !selected ? 0.25 : 0.82,
     });
-    marker.bindTooltip(`${row.kabkota || "Titik grid"}: ${value.toFixed(2)} °C`);
-    marker.bindPopup(popupContent(row, value, filters));
+    // Konten dibuat saat dibuka (function), bukan untuk puluhan ribu titik sekaligus.
+    marker.bindTooltip(() => `${p.row.kabkota || "Titik grid"}: ${p.value.toFixed(2)} °C`);
+    marker.bindPopup(() => popupContent(p));
     markerLayer.addLayer(marker);
   });
 
   markerLayer.addTo(map);
   updateLegend(min, max);
 
-  if (points.length) {
-    const bounds = L.latLngBounds(points.map(({ row }) => [toNumber(row.lat), toNumber(row.lon)]));
+  const focus = selectedRegion ? points.filter(isSelected) : points;
+  const target = focus.length ? focus : points;
+  if (target.length) {
+    const bounds = L.latLngBounds(target.map((p) => [p.lat, p.lon]));
     if (bounds.isValid()) map.fitBounds(bounds, { padding: [18, 18], maxZoom: 11 });
   }
   map.invalidateSize();
 
-  let note = mapElement.parentElement?.querySelector(".map-data-note");
-  if (!note && mapElement.parentElement) {
-    note = document.createElement("p");
-    note.className = "map-data-note";
-    mapElement.parentElement.appendChild(note);
-  }
-  if (note) {
-    note.textContent = `${points.length.toLocaleString("id-ID")} titik grid ditampilkan. Setiap titik merepresentasikan koordinat pusat grid dari CSV forecast.`;
-  }
+  const periodShown = points[0]?.row.periode ?? "-";
+  setNote(`LST historis periode ${periodShown}: ${points.length.toLocaleString("id-ID")} titik grid ditampilkan.`);
 }

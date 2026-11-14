@@ -1,136 +1,127 @@
 // Pusat pengambilan data dashboard.
-// Saat ini data dibaca dari CSV statis. Bagian visualisasi hanya menggunakan
-// fungsi pada file ini sehingga sumber data dapat diganti ke FastAPI kemudian.
+// Semua data diambil dari FastAPI (api.py). Bagian visualisasi hanya memakai
+// fungsi yang diekspor di file ini. Dashboard harus dibuka lewat server
+// FastAPI (uvicorn api:app), bukan dengan membuka file HTML langsung.
 
-const DATA_URLS = {
-  forecast: new URL("../data/forecast_final_per_sel.csv", import.meta.url),
-  metrics: new URL("../data/metrik_gabungan.csv", import.meta.url),
-  ablation: new URL("../data/ablasi.csv", import.meta.url),
-  testPredictions: new URL("../data/prediksi_test.csv", import.meta.url),
-  horizonMetrics: new URL("../data/rmse_per_horizon.csv", import.meta.url),
-  history: new URL("../data/LST_NDVI_DIY_300m_bulanan_v4_2026_interpolated.csv", import.meta.url),
+const API = {
+  filters: "/api/filters",
+  forecast: "/api/forecast",
+  metrics: "/api/metrics",
+  ablation: "/api/ablation",
+  testPredictions: "/api/test-predictions",
+  horizonMetrics: "/api/horizon-metrics",
+  history: "/api/history",
+  timeseries: "/api/timeseries",
 };
 
-const MODEL_COLUMNS = [
-  "Klimatologi mentah",
-  "Klimatologi",
-  "Persistence anomali",
-  "ETS",
-  "SAR",
-  "LightGBM",
-  "Random Forest",
-  "ETS +lambda",
-  "SAR +lambda",
-  "LightGBM +lambda",
-  "Random Forest +lambda",
-];
+const HISTORY_CACHE_LIMIT = 5;
 
 const state = {
   data: null,
   filters: { region: "all", period: "all", model: "Model terpilih" },
   listeners: new Set(),
+  historyCache: new Map(),
+  timeseriesCache: new Map(),
 };
 
-function decodeEntities(value) {
-  return String(value ?? "")
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
-}
+// GET JSON. Endpoint opsional (required=false) mengembalikan `fallback` bila gagal.
+async function fetchJSON(path, { params = {}, label = path, required = false, fallback = [] } = {}) {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== "")
+  ).toString();
 
-function cleanCSVValue(value) {
-  return decodeEntities(value)
-    .trim()
-    .replace(/^\*+|\*+$/g, "");
-}
-
-function normalizeHeader(value) {
-  return cleanCSVValue(String(value ?? "").replace(/^\uFEFF/, ""))
-    .replace(/^\"|\"$/g, "");
-}
-
-// Parser CSV sederhana yang mendukung koma dan baris baru di dalam tanda kutip.
-function parseCSV(text) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let quoted = false;
-
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i];
-    const next = text[i + 1];
-
-    if (char === '"') {
-      if (quoted && next === '"') {
-        cell += '"';
-        i += 1;
-      } else {
-        quoted = !quoted;
-      }
-    } else if (char === "," && !quoted) {
-      row.push(cell);
-      cell = "";
-    } else if ((char === "\n" || char === "\r") && !quoted) {
-      if (char === "\r" && next === "\n") i += 1;
-      row.push(cell);
-      if (row.some((value) => String(value).trim() !== "")) rows.push(row);
-      row = [];
-      cell = "";
-    } else {
-      cell += char;
-    }
-  }
-
-  if (cell.length || row.length) {
-    row.push(cell);
-    if (row.some((value) => String(value).trim() !== "")) rows.push(row);
-  }
-
-  if (!rows.length) return [];
-  const headers = rows[0].map(normalizeHeader);
-
-  return rows.slice(1).map((values) => {
-    const record = {};
-    headers.forEach((header, index) => {
-      record[header] = cleanCSVValue(values[index] ?? "");
-    });
-    return record;
-  });
-}
-
-async function readCSV(url, label, required = false) {
-  const response = await fetch(url);
-  if (!response.ok) {
-    const message = `Gagal membaca ${label}: HTTP ${response.status} (${url.pathname})`;
+  let response;
+  try {
+    response = await fetch(query ? `${path}?${query}` : path);
+  } catch (error) {
+    const message = `Gagal menghubungi ${label}: ${error.message}`;
     if (required) throw new Error(message);
     console.warn(message);
-    return [];
+    return fallback;
   }
-  return parseCSV(await response.text());
+
+  if (!response.ok) {
+    let detail = "";
+    try { detail = (await response.json()).detail ?? ""; } catch { /* bukan JSON */ }
+    const message = `Gagal membaca ${label}: HTTP ${response.status}${detail ? ` (${detail})` : ""}`;
+    if (required) throw new Error(message);
+    console.warn(message);
+    return fallback;
+  }
+  return response.json();
 }
 
+// includeHistoricalData=true juga memuat prediksi_test. Data historis per koordinat
+// sangat besar sehingga tidak dimuat di sini; ambil per periode dengan loadHistory().
 export async function loadDashboardData({ includeHistoricalData = true } = {}) {
-  if (state.data) return state.data;
+  console.log(`Memuat data dashboard (includeHistoricalData=${includeHistoricalData})...`);
+  // Cache hanya dipakai jika sudah memuat sebanyak yang diminta sekarang.
+  if (state.data && (!includeHistoricalData || state.data.full)) return state.data;
 
-  const entries = await Promise.all([
-    readCSV(DATA_URLS.forecast, "forecast_final_per_sel.csv", true),
-    readCSV(DATA_URLS.metrics, "metrik_gabungan.csv", true),
-    readCSV(DATA_URLS.ablation, "ablasi.csv"),
-    includeHistoricalData ? readCSV(DATA_URLS.testPredictions, "prediksi_test.csv") : Promise.resolve([]),
-    readCSV(DATA_URLS.horizonMetrics, "rmse_per_horizon.csv"),
+  const [options, forecast, metrics, ablation, testPredictions, horizonMetrics] = await Promise.all([
+    fetchJSON(API.filters, { label: "/api/filters", required: true, fallback: {} }),
+    fetchJSON(API.forecast, { label: "forecast", required: true }),
+    fetchJSON(API.metrics, { label: "metrik_gabungan", required: true }),
+    fetchJSON(API.ablation, { label: "ablasi" }),
     includeHistoricalData
-      ? readCSV(DATA_URLS.history, "LST_NDVI_DIY_300m_bulanan.csv", true)
+      ? fetchJSON(API.testPredictions, { label: "prediksi_test" })
       : Promise.resolve([]),
+    fetchJSON(API.horizonMetrics, { label: "rmse_per_horizon" }),
   ]);
 
-  const [forecast, metrics, ablation, testPredictions, horizonMetrics, history] = entries;
-  if (!forecast.length) throw new Error("forecast_final_per_sel.csv tidak memiliki baris data.");
+  if (!forecast.length) throw new Error("Data forecast kosong.");
 
-  state.data = { forecast, metrics, ablation, testPredictions, horizonMetrics, history };
+  state.data = {
+    options, forecast, metrics, ablation, testPredictions, horizonMetrics,
+    full: includeHistoricalData,
+  };
   return state.data;
+}
+
+// Data historis per koordinat untuk satu periode (wajib), opsional per wilayah.
+export async function loadHistory(overrides = {}) {
+  const { region } = { ...getFilters(), ...overrides };
+  let { period } = { ...getFilters(), ...overrides };
+
+  // Data per koordinat terlalu besar untuk "semua periode": pakai periode terbaru.
+  if (!period || period === "all") {
+    const periods = getAvailablePeriods();
+    period = periods[periods.length - 1];
+  }
+
+  const key = `${period}|${normalizeRegion(region)}`;
+  if (!state.historyCache.has(key)) {
+    const request = fetchJSON(API.history, {
+      params: { period, region },
+      label: "data historis",
+      required: true,
+    }).catch((error) => {
+      state.historyCache.delete(key); // jangan cache request yang gagal
+      throw error;
+    });
+    state.historyCache.set(key, request);
+    if (state.historyCache.size > HISTORY_CACHE_LIMIT) {
+      state.historyCache.delete(state.historyCache.keys().next().value);
+    }
+  }
+  return state.historyCache.get(key);
+}
+
+export async function loadTimeseries(overrides = {}) {
+  const { region, model } = { ...getFilters(), ...overrides };
+  const key = `${normalizeRegion(region)}|${model}`;
+  if (!state.timeseriesCache.has(key)) {
+    state.timeseriesCache.set(
+      key,
+      await fetchJSON(API.timeseries, {
+        params: { region, model },
+        label: "deret waktu",
+        required: true,
+        fallback: {},
+      })
+    );
+  }
+  return state.timeseriesCache.get(key);
 }
 
 export function getData() {
@@ -160,22 +151,17 @@ export function normalizeRegion(value) {
   return aliases[text] || String(value).trim();
 }
 
+// Opsi filter berasal dari /api/filters (periode dari data historis).
 export function getAvailableModels() {
-  const { forecast } = getData();
-  const headers = new Set(Object.keys(forecast[0] || {}));
-  return ["Model terpilih", ...MODEL_COLUMNS.filter((model) => headers.has(model))];
+  return getData().options.models ?? ["Model terpilih"];
 }
 
 export function getAvailableRegions() {
-  const { forecast } = getData();
-  return [...new Set(forecast.map((row) => normalizeRegion(row.kabkota)).filter(Boolean))]
-    .filter((region) => region !== "all")
-    .sort((a, b) => a.localeCompare(b, "id"));
+  return getData().options.regions ?? [];
 }
 
 export function getAvailablePeriods() {
-  const { forecast } = getData();
-  return [...new Set(forecast.map((row) => row.periode).filter(Boolean))].sort();
+  return getData().options.periods ?? [];
 }
 
 export function getFilters() {

@@ -1,4 +1,4 @@
-import { getData, getForecastValue, toNumber } from "../js/store.js";
+import { getData, getForecastValue, loadTimeseries, toNumber } from "../js/store.js";
 
 const canvas = document.querySelector("#chart-historical-forecast");
 let chart = null;
@@ -57,16 +57,13 @@ export async function update(filters = {}) {
   if (!chart) init();
   if (!chart) return;
 
-  const { history, forecast, testPredictions } = getData();
-  const historyHasRegion = history.some((row) => Object.prototype.hasOwnProperty.call(row, "kabkota"));
-  const historicalRows = history.filter((row) => {
-    if (filters.region && filters.region !== "all" && historyHasRegion) {
-      return String(row.kabkota).toLowerCase() === String(filters.region).toLowerCase();
-    }
-    return true;
-  });
-  const historicalByPeriod = meanByPeriod(historicalRows, "periode", (row) => toNumber(row.LST_C));
+  const { forecast, testPredictions } = getData();
 
+  // Rata-rata historis per periode sudah dihitung di backend (/api/timeseries)
+  const { historical = [] } = await loadTimeseries(filters);
+  const historicalByPeriod = new Map(
+    historical.filter((p) => Number.isFinite(p.lst)).map((p) => [p.periode, p.lst])
+  );
   const forecastRows = forecast.filter((row) => {
     return !filters.region || filters.region === "all" ||
       String(row.kabkota).toLowerCase() === String(filters.region).toLowerCase();
@@ -105,9 +102,6 @@ export async function update(filters = {}) {
   }
   if (note) {
     const notes = [];
-    if (!historyHasRegion && filters.region && filters.region !== "all") {
-      notes.push("CSV historis tidak memiliki kolom kabkota sehingga seri historis tetap menampilkan seluruh DIY.");
-    }
     if (!testModelKey && testPredictions.length) {
       notes.push("Seri prediksi data test tidak ditampilkan saat pilihan model menggunakan Model terpilih karena CSV test tidak memiliki kolom LST_terpilih.");
     }

@@ -1,17 +1,16 @@
-import {
-  getFilteredForecastRows,
-  getForecastValue,
-  normalizeRegion,
-} from "../js/store.js";
+import { loadHistory, normalizeRegion, toNumber } from "../js/store.js";
+
+// Nama kolom nilai LST di data historis (parquet). Sesuaikan bila berbeda.
+const COL_LST = "LST_C";
 
 const section = document.querySelector("#regional-comparison");
 let chart = null;
 
-function aggregateRegion(rows, model) {
+function aggregateRegion(rows) {
   const groups = new Map();
   rows.forEach((row) => {
     const region = normalizeRegion(row.kabkota);
-    const value = getForecastValue(row, model);
+    const value = toNumber(row[COL_LST]);
     if (region === "all" || !Number.isFinite(value)) return;
     if (!groups.has(region)) groups.set(region, []);
     groups.get(region).push(value);
@@ -57,7 +56,7 @@ export function init() {
       maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
-        title: { display: true, text: "Rata-rata LST per Kabupaten/Kota" },
+        title: { display: true, text: "Rata-rata LST historis per Kabupaten/Kota" },
         tooltip: {
           callbacks: {
             label: (context) => ` ${Number(context.raw).toFixed(2)} °C`,
@@ -77,10 +76,12 @@ export async function update(filters = {}) {
   if (!chart) init();
   if (!chart) return;
 
-  // Perbandingan tetap menampilkan semua kabupaten/kota; filter wilayah hanya
-  // memberi penanda warna pada wilayah yang dipilih.
-  const rows = getFilteredForecastRows({ ...filters, region: "all" }, false);
-  const summary = aggregateRegion(rows, filters.model);
+  // Perbandingan tetap menampilkan semua kabupaten/kota; filter wilayah hanya memberi
+  // penanda warna. Memakai data yang sama dengan peta (cache per periode di store.js),
+  // dan periode "all" diganti periode terbaru oleh loadHistory().
+  const rows = await loadHistory({ period: filters.period, region: "all" });
+  const summary = aggregateRegion(rows);
+  const periodShown = rows.find((row) => row.periode)?.periode ?? "-";
   const selectedRegion = filters.region && filters.region !== "all"
     ? normalizeRegion(filters.region)
     : null;
@@ -89,13 +90,11 @@ export async function update(filters = {}) {
   chart.data.datasets[0].data = summary.map((item) => item.mean);
   chart.data.datasets[0].gridCounts = summary.map((item) => item.count);
   chart.data.datasets[0].backgroundColor = summary.map((item) =>
-    selectedRegion && normalizeRegion(item.region) === selectedRegion
-      ? "rgba(230,126,34,.9)"
-      : "rgba(45,130,210,.72)"
+    selectedRegion && item.region === selectedRegion ? "rgba(230,126,34,.9)" : "rgba(45,130,210,.72)"
   );
   chart.data.datasets[0].borderColor = summary.map((item) =>
-    selectedRegion && normalizeRegion(item.region) === selectedRegion ? "#b85d16" : "#2878b5"
+    selectedRegion && item.region === selectedRegion ? "#b85d16" : "#2878b5"
   );
-  chart.options.plugins.title.text = `Rata-rata LST per Kabupaten/Kota | ${filters.period || "Semua periode"} | ${filters.model || "Model"}`;
+  chart.options.plugins.title.text = `Rata-rata LST historis per Kabupaten/Kota | ${periodShown}`;
   chart.update();
 }

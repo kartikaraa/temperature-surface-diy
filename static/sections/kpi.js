@@ -1,4 +1,7 @@
-import { getFilteredForecastRows, getForecastValue } from "../js/store.js";
+import { loadHistory, normalizeRegion, toNumber } from "../js/store.js";
+
+// Nama kolom nilai LST di data historis (parquet). Sesuaikan bila berbeda.
+const COL_LST = "LST_C";
 
 function format(value) {
   return Number.isFinite(value)
@@ -6,7 +9,7 @@ function format(value) {
     : "-";
 }
 
-function setCard(card, label, value, description) {
+function setCard(card, label, value, description = "") {
   if (!card) return;
   const labelEl = document.createElement("span");
   labelEl.className = "kpi-label";
@@ -27,16 +30,43 @@ export function init() {
 }
 
 export async function update(filters = {}) {
-  const rows = getFilteredForecastRows(filters);
-  const values = rows.map((row) => getForecastValue(row, filters.model)).filter(Number.isFinite);
-  const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : NaN;
-  const min = values.length ? Math.min(...values) : NaN;
-  const max = values.length ? Math.max(...values) : NaN;
-  const regionLabel = filters.region === "all" ? "Seluruh DIY" : filters.region;
-
   const cards = [...document.querySelectorAll(".kpi-card")];
-  setCard(cards[0], "Rata-rata LST prediksi", format(mean), `${filters.period || "Semua periode"} · ${regionLabel}`);
-  setCard(cards[1], "LST prediksi minimum", format(min), `Model: ${filters.model || "-"}`);
-  setCard(cards[2], "LST prediksi maksimum", format(max), `Model: ${filters.model || "-"}`);
-  setCard(cards[3], "Jumlah grid", values.length.toLocaleString("id-ID"), "Titik grid dengan nilai prediksi tersedia");
+
+  let rows;
+  try {
+    // Data seluruh DIY per periode (cache bersama peta dan chart wilayah);
+    // filter wilayah diterapkan di sini. Periode "all" diganti periode terbaru.
+    rows = await loadHistory({ period: filters.period, region: "all" });
+  } catch (error) {
+    cards.forEach((card) => { card.textContent = "Data tidak dapat dimuat."; });
+    throw error;
+  }
+
+  const selectedRegion = filters.region && filters.region !== "all"
+    ? normalizeRegion(filters.region)
+    : null;
+  const values = rows
+    .filter((row) => !selectedRegion || normalizeRegion(row.kabkota) === selectedRegion)
+    .map((row) => toNumber(row[COL_LST]))
+    .filter((value) => Number.isFinite(value));
+
+  // Loop biasa (bukan Math.min(...values)) agar aman untuk puluhan ribu titik.
+  let sum = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  values.forEach((value) => {
+    sum += value;
+    if (value < min) min = value;
+    if (value > max) max = value;
+  });
+  const mean = values.length ? sum / values.length : NaN;
+  if (!values.length) { min = NaN; max = NaN; }
+
+  const periodShown = rows.find((row) => row.periode)?.periode ?? "-";
+  const context = `${periodShown} · ${selectedRegion ?? "Seluruh DIY"}`;
+
+  setCard(cards[0], "Rata-rata LST", format(mean), context);
+  setCard(cards[1], "LST minimum", format(min), context);
+  setCard(cards[2], "LST maksimum", format(max), context);
+  setCard(cards[3], "Jumlah grid", values.length.toLocaleString("id-ID"), "Titik grid dengan nilai LST tersedia");
 }
