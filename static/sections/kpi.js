@@ -1,4 +1,10 @@
-import { loadHistory, normalizeRegion, toNumber } from "../js/store.js";
+import {
+  getData,
+  getForecastValue,
+  loadHistory,
+  normalizeRegion,
+  toNumber,
+} from "../js/store.js";
 
 // Nama kolom nilai LST di data historis (parquet). Sesuaikan bila berbeda.
 const COL_LST = "LST_C";
@@ -32,11 +38,18 @@ export function init() {
 export async function update(filters = {}) {
   const cards = [...document.querySelectorAll(".kpi-card")];
 
+  const { forecast } = getData();
+  const forecastRows = filters.period && filters.period !== "all"
+    ? forecast.filter((row) => row.periode === filters.period)
+    : [];
+  const isForecast = forecastRows.length > 0;
+
   let rows;
   try {
-    // Data seluruh DIY per periode (cache bersama peta dan chart wilayah);
-    // filter wilayah diterapkan di sini. Periode "all" diganti periode terbaru.
-    rows = await loadHistory({ period: filters.period, region: "all" });
+    // Periode forecast memakai data forecast; periode lain memakai data historis.
+    rows = isForecast
+      ? forecastRows
+      : await loadHistory({ period: filters.period, region: "all" });
   } catch (error) {
     cards.forEach((card) => { card.textContent = "Data tidak dapat dimuat."; });
     throw error;
@@ -47,7 +60,9 @@ export async function update(filters = {}) {
     : null;
   const values = rows
     .filter((row) => !selectedRegion || normalizeRegion(row.kabkota) === selectedRegion)
-    .map((row) => toNumber(row[COL_LST]))
+    .map((row) => isForecast
+      ? getForecastValue(row, filters.model)
+      : toNumber(row[COL_LST]))
     .filter((value) => Number.isFinite(value));
 
   // Loop biasa (bukan Math.min(...values)) agar aman untuk puluhan ribu titik.
