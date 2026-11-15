@@ -1,4 +1,10 @@
-import { loadHistory, normalizeRegion, toNumber } from "../js/store.js";
+import {
+  getData,
+  getForecastValue,
+  loadHistory,
+  normalizeRegion,
+  toNumber,
+} from "../js/store.js";
 
 // Nama kolom di data historis (parquet). Sesuaikan bila berbeda.
 const COL_LST = "LST_C";
@@ -51,13 +57,13 @@ function updateLegend(min, max) {
   legendControl.addTo(map);
 }
 
-function popupContent({ row, value, lat, lon }) {
+function popupContent({ row, value, lat, lon, isForecast }) {
   const container = document.createElement("div");
   const title = document.createElement("strong");
   title.textContent = row.kabkota || "Titik grid";
   container.appendChild(title);
   [
-    `LST historis: ${value.toFixed(2)} °C`,
+    `${isForecast ? "LST forecast" : "LST historis"}: ${value.toFixed(2)} °C`,
     `Periode: ${row.periode ?? "-"}`,
     `Koordinat: ${lat.toFixed(5)}, ${lon.toFixed(5)}`,
   ].forEach((line) => {
@@ -100,20 +106,26 @@ export async function update(filters = {}) {
   if (!map) init();
   if (!map) return;
 
-  // Peta historis tidak bergantung pada model, jadi perubahan model tidak perlu render ulang.
-  const key = `${filters.period}|${filters.region}`;
+  const { forecast } = getData();
+  const forecastRows = filters.period && filters.period !== "all"
+    ? forecast.filter((row) => row.periode === filters.period)
+    : [];
+  const isForecast = forecastRows.length > 0;
+  const key = `${filters.period}|${filters.region}|${isForecast ? filters.model : "historical"}`;
   if (key === lastKey) return;
 
-  // Selalu ambil seluruh DIY: warna tetap konsisten antar wilayah, wilayah terpilih
-  // cukup disorot di sini, dan ganti wilayah tidak memicu request baru (cache per periode).
-  // Periode "all" diganti periode terbaru di loadHistory().
-  const rows = await loadHistory({ period: filters.period, region: "all" });
+  // Periode forecast diambil dari CSV forecast; periode lain tetap memakai data historis.
+  const rows = isForecast
+    ? forecastRows
+    : await loadHistory({ period: filters.period, region: "all" });
   lastKey = key;
 
   const points = rows
     .map((row) => ({
       row,
-      value: toNumber(row[COL_LST]),
+      value: isForecast
+        ? getForecastValue(row, filters.model)
+        : toNumber(row[COL_LST]),
       lat: toNumber(row[COL_LAT]),
       lon: toNumber(row[COL_LON]),
     }))
@@ -150,7 +162,7 @@ export async function update(filters = {}) {
     });
     // Konten dibuat saat dibuka (function), bukan untuk puluhan ribu titik sekaligus.
     marker.bindTooltip(() => `${p.row.kabkota || "Titik grid"}: ${p.value.toFixed(2)} °C`);
-    marker.bindPopup(() => popupContent(p));
+    marker.bindPopup(() => popupContent({ ...p, isForecast }));
     markerLayer.addLayer(marker);
   });
 
@@ -166,5 +178,5 @@ export async function update(filters = {}) {
   map.invalidateSize();
 
   const periodShown = points[0]?.row.periode ?? "-";
-  setNote(`LST historis periode ${periodShown}: ${points.length.toLocaleString("id-ID")} titik grid ditampilkan.`);
+  setNote(`${isForecast ? "LST forecast" : "LST historis"} periode ${periodShown}: ${points.length.toLocaleString("id-ID")} titik grid ditampilkan.`);
 }

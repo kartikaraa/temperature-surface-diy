@@ -36,9 +36,8 @@ REQUIRED = {"forecast", "metrics"}  # history dicek saat diakses (lihat history_
 COL_REGION, COL_PERIOD, COL_LST = "kabkota", "periode", "LST_C"
 PERIOD_KEYS = ["periode", "tanggal", "date", "bulan"]
 MODEL_COLUMNS = [
-    "Klimatologi mentah", "Klimatologi", "Persistence anomali", "ETS", "SAR",
-    "LightGBM", "Random Forest", "ETS +lambda", "SAR +lambda",
-    "LightGBM +lambda", "Random Forest +lambda",
+    "ETS", "SAR", "LightGBM", "Random Forest",
+    "ETS +lambda", "SAR +lambda", "LightGBM +lambda", "Random Forest +lambda",
 ]
 REGION_ALIASES = {
     "gunungkidul": "Gunungkidul", "gunung kidul": "Gunungkidul",
@@ -161,9 +160,15 @@ def forecast_series(region: str, model: str) -> list[dict]:
 def get_filters():
     """Opsi dropdown header."""
     models = [m for m in MODEL_COLUMNS if m in forecast.columns]
+    forecast_periods = (
+        forecast[COL_PERIOD].dropna().astype(str).str.strip().unique().tolist()
+        if COL_PERIOD in forecast.columns
+        else []
+    )
+    periods = sorted(set(history_periods()) | set(forecast_periods))
     return {
         "regions": sorted(r for r in forecast[COL_REGION].unique() if r),
-        "periods": history_periods(),
+        "periods": periods,
         "models": ["Model terpilih", *models],
     }
 
@@ -227,3 +232,9 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 @app.get("/")
 def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8000)

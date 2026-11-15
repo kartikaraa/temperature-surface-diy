@@ -161,7 +161,12 @@ export function getAvailableRegions() {
 }
 
 export function getAvailablePeriods() {
-  return getData().options.periods ?? [];
+  const { options, forecast } = getData();
+  const periods = new Set(options.periods ?? []);
+  forecast.forEach((row) => {
+    if (row.periode) periods.add(String(row.periode).trim());
+  });
+  return [...periods].filter(Boolean).sort();
 }
 
 export function getFilters() {
