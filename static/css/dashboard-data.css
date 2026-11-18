@@ -116,6 +116,167 @@
   .model-horizon-chart { height: 380px; }
 }
 
+.feature-analysis-note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.variable-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 12px;
+  margin: 14px 0 18px;
+}
+
+.variable-card,
+.scenario-result-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.variable-card {
+  border-top: 3px solid #2d82d2;
+}
+
+.variable-card h3 {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.variable-card-value {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.variable-card-detail {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.what-if-panel {
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.what-if-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.what-if-heading h3 {
+  margin: 0;
+}
+
+.what-if-heading .feature-analysis-note {
+  margin: 5px 0 0;
+}
+
+.scenario-feature-picker {
+  display: grid;
+  gap: 5px;
+  min-width: min(100%, 220px);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.scenario-feature-picker select {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+}
+
+.scenario-control {
+  margin-top: 18px;
+}
+
+.scenario-control-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.scenario-control-label label {
+  font-weight: 600;
+}
+
+.scenario-control-label output {
+  font-weight: 700;
+}
+
+.what-if-panel input[type="range"] {
+  display: block;
+  width: 100%;
+  margin: 14px 0 7px;
+  accent-color: #2d82d2;
+}
+
+.scenario-range {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.scenario-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.scenario-result-card {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.scenario-result-card span,
+.scenario-result-card small {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.scenario-result-card strong {
+  font-size: 1.35rem;
+}
+
+.scenario-result-highlight {
+  border-color: rgba(45, 130, 210, 0.5);
+  background: var(--subtle-surface);
+}
+
+#scenario-change-lst.is-warmer {
+  color: #c75024;
+}
+
+#scenario-change-lst.is-cooler {
+  color: #2878b5;
+}
+
+.scenario-disclaimer {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
 /* Desktop dashboard: seluruh ringkasan utama terlihat dalam satu viewport. */
 @media (min-width: 901px) {
   html,
@@ -153,13 +314,14 @@
     padding: .75rem 0 1.5rem;
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(290px, .65fr);
-    grid-template-rows: 150px 460px 420px;
+    grid-template-rows: 150px 460px 420px 640px;
     grid-template-areas:
       "kpi kpi"
       "historical model"
-      "map regional";
+      "map regional"
+      "features features";
     gap: .75rem;
-    overflow: hidden;
+    overflow: visible;
   }
 
   .container > section {
@@ -188,6 +350,10 @@
 
   #regional-comparison {
     grid-area: regional;
+  }
+
+  #feature-analysis {
+    grid-area: features;
   }
 
   .container > section > h2 {
@@ -251,10 +417,37 @@
 
   .historical-data-note,
   .map-data-note,
+  .feature-analysis-note,
   .model-performance-subtitle,
   .model-performance-selected {
     margin: .35rem 0 0;
     font-size: .75rem;
+  }
+
+  .variable-cards {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: .5rem;
+    margin: .65rem 0;
+  }
+
+  .variable-card,
+  .scenario-result-card {
+    padding: .65rem;
+  }
+
+  .variable-card-value,
+  .scenario-result-card strong {
+    font-size: 1rem;
+  }
+
+  .what-if-panel {
+    margin-top: .65rem;
+    padding: .75rem;
+  }
+
+  .scenario-results {
+    gap: .5rem;
+    margin-top: .8rem;
   }
 }
 
@@ -274,6 +467,14 @@
 }
 
 @media (prefers-color-scheme: dark) {
+  .variable-card,
+  .scenario-result-card,
+  .what-if-panel {
+    background-color: var(--surface);
+    border-color: var(--line);
+    color: var(--ink);
+  }
+
   .model-metric-card {
     background-color: var(--surface) !important;
     border-color: var(--line) !important;
@@ -286,5 +487,19 @@
 
   .model-metric-card .model-metric-value {
     color: var(--ink);
+  }
+}
+
+@media (max-width: 600px) {
+  .what-if-heading {
+    flex-direction: column;
+  }
+
+  .scenario-feature-picker {
+    width: 100%;
+  }
+
+  .scenario-results {
+    grid-template-columns: 1fr;
   }
 }

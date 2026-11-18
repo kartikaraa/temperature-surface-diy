@@ -12,6 +12,7 @@ const API = {
   horizonMetrics: "/api/horizon-metrics",
   history: "/api/history",
   timeseries: "/api/timeseries",
+  featureAnalysis: "/api/feature-analysis",
 };
 
 const HISTORY_CACHE_LIMIT = 5;
@@ -122,6 +123,15 @@ export async function loadTimeseries(overrides = {}) {
     );
   }
   return state.timeseriesCache.get(key);
+}
+
+export async function loadFeatureAnalysis(overrides = {}) {
+  const { region, period } = { ...getFilters(), ...overrides };
+  return fetchJSON(API.featureAnalysis, {
+    params: { region, period },
+    label: "nilai variabel",
+    required: true,
+  });
 }
 
 export function getData() {

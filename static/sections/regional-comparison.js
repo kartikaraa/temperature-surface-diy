@@ -26,7 +26,6 @@ function aggregateRegion(rows, isForecast, model) {
   return [...groups.entries()].map(([region, values]) => ({
     region,
     mean: values.reduce((sum, value) => sum + value, 0) / values.length,
-    count: values.length,
   })).sort((a, b) => b.mean - a.mean);
 }
 
@@ -65,18 +64,33 @@ export function init() {
       plugins: {
         legend: { display: false },
         title: { display: true, text: "Rata-rata LST historis per Kabupaten/Kota" },
-        tooltip: {
-          callbacks: {
-            label: (context) => ` ${Number(context.raw).toFixed(2)} °C`,
-            afterLabel: (context) => `Jumlah grid: ${(context.dataset.gridCounts?.[context.dataIndex] ?? 0).toLocaleString("id-ID")}`,
-          },
-        },
+        tooltip: { enabled: false },
       },
       scales: {
-        x: { title: { display: true, text: "LST (°C)" } },
+        x: { title: { display: true, text: "LST (°C)" }, grace: "12%" },
         y: { grid: { display: false } },
       },
     },
+    plugins: [{
+      id: "regional-bar-value-labels",
+      afterDatasetsDraw(chartInstance) {
+        const dataset = chartInstance.data.datasets[0];
+        const meta = chartInstance.getDatasetMeta(0);
+        const context = chartInstance.ctx;
+        context.save();
+        context.fillStyle = getComputedStyle(chartInstance.canvas).color;
+        context.font = "600 12px sans-serif";
+        context.textAlign = "left";
+        context.textBaseline = "middle";
+        meta.data.forEach((bar, index) => {
+          const value = dataset.data[index];
+          if (Number.isFinite(value)) {
+            context.fillText(`${Number(value).toFixed(2)} °C`, bar.x + 7, bar.y);
+          }
+        });
+        context.restore();
+      },
+    }],
   });
 }
 
@@ -103,7 +117,6 @@ export async function update(filters = {}) {
 
   chart.data.labels = summary.map((item) => item.region);
   chart.data.datasets[0].data = summary.map((item) => item.mean);
-  chart.data.datasets[0].gridCounts = summary.map((item) => item.count);
   chart.data.datasets[0].backgroundColor = summary.map((item) =>
     selectedRegion && item.region === selectedRegion ? "rgba(230,126,34,.9)" : "rgba(45,130,210,.72)"
   );
