@@ -31,7 +31,20 @@ export async function init() {
     { value: "all", label: "Semua periode" },
     ...getAvailablePeriods().map((period) => ({ value: period, label: period })),
   ];
-  const models = getAvailableModels().map((model) => ({ value: model, label: model }));
+  const allowedModels = new Set([
+    "Model terpilih",
+    "ETS",
+    "SAR",
+    "LightGBM",
+    "Random Forest",
+    "ETS +lambda",
+    "SAR +lambda",
+    "LightGBM +lambda",
+    "Random Forest +lambda",
+  ]);
+  const models = getAvailableModels()
+    .filter((model) => allowedModels.has(model))
+    .map((model) => ({ value: model, label: model }));
 
   const current = getFilters();
   const latestPeriod = getAvailablePeriods().at(-1) || "all";

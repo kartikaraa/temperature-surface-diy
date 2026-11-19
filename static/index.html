@@ -21,7 +21,9 @@
         <select id="filter-region"><option value="all">Semua wilayah</option></select>
       </label>
       <label>Periode
-        <select id="filter-period"><option value="all">Semua periode</option></select>
+        <select id="filter-period" aria-label="Pilih periode tahun dan bulan">
+          <option value="all">Semua periode</option>
+        </select>
       </label>
       <label>Model forecast
         <select id="filter-model"></select>
@@ -58,6 +60,60 @@
     <section id="regional-comparison">
       <h2>Perbandingan kabupaten/kota</h2>
       <div class="chart-box"><canvas id="chart-regional"></canvas></div>
+    </section>
+
+    <section id="feature-analysis">
+      <h2>Nilai variabel lingkungan</h2>
+      <p id="feature-analysis-summary" class="feature-analysis-note" aria-live="polite"></p>
+      <div id="feature-cards" class="variable-cards" aria-live="polite"></div>
+      <div class="what-if-panel">
+        <div class="what-if-heading">
+          <div>
+            <h3>Simulasi skenario</h3>
+            <p class="feature-analysis-note">Pilih satu variabel untuk melihat perkiraan perubahan LST.</p>
+          </div>
+          <label class="scenario-feature-picker" for="scenario-feature">
+            Variabel
+            <select id="scenario-feature">
+              <option value="NDVI">NDVI</option>
+              <option value="NDBI">NDBI</option>
+              <option value="elevasi">Elevasi</option>
+              <option value="kemiringan">Kemiringan</option>
+              <option value="frak_terbangun">Fraksi lahan terbangun</option>
+            </select>
+          </label>
+        </div>
+        <div class="scenario-control">
+          <div class="scenario-control-label">
+            <label for="feature-scenario">Nilai skenario</label>
+            <output id="feature-scenario-value" for="feature-scenario">-</output>
+          </div>
+          <input id="feature-scenario" type="range" min="0" max="1" step="0.01" value="0.5" disabled>
+          <div class="scenario-range" aria-hidden="true">
+            <span id="feature-range-min">-</span>
+            <span id="feature-range-max">-</span>
+          </div>
+        </div>
+        <div class="scenario-results">
+          <article class="scenario-result-card">
+            <span>Rata-rata LST awal</span>
+            <strong id="scenario-baseline-lst">-</strong>
+            <small>Nilai fitur awal: <span id="scenario-baseline-value">-</span></small>
+          </article>
+          <article class="scenario-result-card scenario-result-highlight">
+            <span>Perkiraan LST skenario</span>
+            <strong id="scenario-estimated-lst">-</strong>
+            <small>Regresi linear satu variabel</small>
+          </article>
+          <article class="scenario-result-card">
+            <span>Perubahan dari awal</span>
+            <strong id="scenario-change-lst">-</strong>
+            <small>Untuk nilai variabel terpilih</small>
+          </article>
+        </div>
+        <p id="feature-scenario-status" class="feature-analysis-note" aria-live="polite">Memuat data skenario...</p>
+        <p class="scenario-disclaimer">Simulasi ini bersifat eksploratif dari data historis, bukan forecast resmi atau bukti sebab-akibat. Variabel lain dianggap tetap.</p>
+      </div>
     </section>
   </main>
 

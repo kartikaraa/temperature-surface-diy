@@ -6,11 +6,29 @@
   --line: #d9dfe5;
   --hist: #1f6f8b;      /* data historis */
   --forecast: #e4572e;  /* data forecast */
+  --subtle-surface: #f8fafc;
+  --selected-surface: #fff4e8;
+  --control-surface: #f2f4f6;
+  --danger-text: #8b1e1e;
+  --danger-surface: #fff5f5;
+  --danger-line: #e2a0a0;
   --radius: 6px;
   --gap: 1rem;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#12181e; --surface:#1b232b; --ink:#e7ecf0; --muted:#9aa8b5; --line:#2c3844; }
+  :root {
+    --bg: #12181e;
+    --surface: #1b232b;
+    --ink: #e7ecf0;
+    --muted: #9aa8b5;
+    --line: #2c3844;
+    --subtle-surface: #202b35;
+    --selected-surface: #49351f;
+    --control-surface: #182129;
+    --danger-text: #ffb4b4;
+    --danger-surface: #3a2024;
+    --danger-line: #8c4d55;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -29,7 +47,8 @@ h2 { font-size: 1rem; margin: 0 0 .75rem; font-weight: 600; }
 }
 .filters { display: flex; flex-wrap: wrap; gap: var(--gap); }
 .filters label { display: flex; flex-direction: column; font-size: .8rem; color: var(--muted); gap: .25rem; }
-.filters select {
+.filters select,
+.filters input[type="month"] {
   min-width: 11rem; padding: .45rem .6rem; font: inherit; color: var(--ink);
   background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
 }
@@ -57,8 +76,4 @@ h2 { font-size: 1rem; margin: 0 0 .75rem; font-weight: 600; }
 
 /* Pesan kosong / error (dipakai semua section lewat renderMessage) */
 .state-msg { color: var(--muted); font-size: .9rem; padding: 1rem 0; }
-
-body {
-    background-color: #f2f4f6 !important;
-}
 

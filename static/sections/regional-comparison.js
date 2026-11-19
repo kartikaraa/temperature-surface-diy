@@ -1,4 +1,10 @@
-import { loadHistory, normalizeRegion, toNumber } from "../js/store.js";
+import {
+  getData,
+  getForecastValue,
+  loadHistory,
+  normalizeRegion,
+  toNumber,
+} from "../js/store.js";
 
 // Nama kolom nilai LST di data historis (parquet). Sesuaikan bila berbeda.
 const COL_LST = "LST_C";
@@ -6,11 +12,13 @@ const COL_LST = "LST_C";
 const section = document.querySelector("#regional-comparison");
 let chart = null;
 
-function aggregateRegion(rows) {
+function aggregateRegion(rows, isForecast, model) {
   const groups = new Map();
   rows.forEach((row) => {
     const region = normalizeRegion(row.kabkota);
-    const value = toNumber(row[COL_LST]);
+    const value = isForecast
+      ? getForecastValue(row, model)
+      : toNumber(row[COL_LST]);
     if (region === "all" || !Number.isFinite(value)) return;
     if (!groups.has(region)) groups.set(region, []);
     groups.get(region).push(value);
@@ -18,7 +26,6 @@ function aggregateRegion(rows) {
   return [...groups.entries()].map(([region, values]) => ({
     region,
     mean: values.reduce((sum, value) => sum + value, 0) / values.length,
-    count: values.length,
   })).sort((a, b) => b.mean - a.mean);
 }
 
@@ -57,18 +64,33 @@ export function init() {
       plugins: {
         legend: { display: false },
         title: { display: true, text: "Rata-rata LST historis per Kabupaten/Kota" },
-        tooltip: {
-          callbacks: {
-            label: (context) => ` ${Number(context.raw).toFixed(2)} °C`,
-            afterLabel: (context) => `Jumlah grid: ${(context.dataset.gridCounts?.[context.dataIndex] ?? 0).toLocaleString("id-ID")}`,
-          },
-        },
+        tooltip: { enabled: false },
       },
       scales: {
-        x: { title: { display: true, text: "LST (°C)" } },
+        x: { title: { display: true, text: "LST (°C)" }, grace: "12%" },
         y: { grid: { display: false } },
       },
     },
+    plugins: [{
+      id: "regional-bar-value-labels",
+      afterDatasetsDraw(chartInstance) {
+        const dataset = chartInstance.data.datasets[0];
+        const meta = chartInstance.getDatasetMeta(0);
+        const context = chartInstance.ctx;
+        context.save();
+        context.fillStyle = getComputedStyle(chartInstance.canvas).color;
+        context.font = "600 12px sans-serif";
+        context.textAlign = "left";
+        context.textBaseline = "middle";
+        meta.data.forEach((bar, index) => {
+          const value = dataset.data[index];
+          if (Number.isFinite(value)) {
+            context.fillText(`${Number(value).toFixed(2)} °C`, bar.x + 7, bar.y);
+          }
+        });
+        context.restore();
+      },
+    }],
   });
 }
 
@@ -79,8 +101,15 @@ export async function update(filters = {}) {
   // Perbandingan tetap menampilkan semua kabupaten/kota; filter wilayah hanya memberi
   // penanda warna. Memakai data yang sama dengan peta (cache per periode di store.js),
   // dan periode "all" diganti periode terbaru oleh loadHistory().
-  const rows = await loadHistory({ period: filters.period, region: "all" });
-  const summary = aggregateRegion(rows);
+  const { forecast } = getData();
+  const forecastRows = filters.period && filters.period !== "all"
+    ? forecast.filter((row) => row.periode === filters.period)
+    : [];
+  const isForecast = forecastRows.length > 0;
+  const rows = isForecast
+    ? forecastRows
+    : await loadHistory({ period: filters.period, region: "all" });
+  const summary = aggregateRegion(rows, isForecast, filters.model);
   const periodShown = rows.find((row) => row.periode)?.periode ?? "-";
   const selectedRegion = filters.region && filters.region !== "all"
     ? normalizeRegion(filters.region)
@@ -88,13 +117,13 @@ export async function update(filters = {}) {
 
   chart.data.labels = summary.map((item) => item.region);
   chart.data.datasets[0].data = summary.map((item) => item.mean);
-  chart.data.datasets[0].gridCounts = summary.map((item) => item.count);
   chart.data.datasets[0].backgroundColor = summary.map((item) =>
     selectedRegion && item.region === selectedRegion ? "rgba(230,126,34,.9)" : "rgba(45,130,210,.72)"
   );
   chart.data.datasets[0].borderColor = summary.map((item) =>
     selectedRegion && item.region === selectedRegion ? "#b85d16" : "#2878b5"
   );
-  chart.options.plugins.title.text = `Rata-rata LST historis per Kabupaten/Kota | ${periodShown}`;
+  chart.options.plugins.title.text =
+    `Rata-rata LST ${isForecast ? "forecast" : "historis"} per Kabupaten/Kota | ${periodShown}`;
   chart.update();
 }

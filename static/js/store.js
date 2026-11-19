@@ -12,6 +12,7 @@ const API = {
   horizonMetrics: "/api/horizon-metrics",
   history: "/api/history",
   timeseries: "/api/timeseries",
+  featureAnalysis: "/api/feature-analysis",
 };
 
 const HISTORY_CACHE_LIMIT = 5;
@@ -124,6 +125,15 @@ export async function loadTimeseries(overrides = {}) {
   return state.timeseriesCache.get(key);
 }
 
+export async function loadFeatureAnalysis(overrides = {}) {
+  const { region, period } = { ...getFilters(), ...overrides };
+  return fetchJSON(API.featureAnalysis, {
+    params: { region, period },
+    label: "nilai variabel",
+    required: true,
+  });
+}
+
 export function getData() {
   if (!state.data) throw new Error("Data belum dimuat. Jalankan loadDashboardData() terlebih dahulu.");
   return state.data;
@@ -161,7 +171,12 @@ export function getAvailableRegions() {
 }
 
 export function getAvailablePeriods() {
-  return getData().options.periods ?? [];
+  const { options, forecast } = getData();
+  const periods = new Set(options.periods ?? []);
+  forecast.forEach((row) => {
+    if (row.periode) periods.add(String(row.periode).trim());
+  });
+  return [...periods].filter(Boolean).sort();
 }
 
 export function getFilters() {

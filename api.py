@@ -29,22 +29,35 @@ FILES = {
     "ablation": "ablasi.csv",
     "test_predictions": "prediksi_test.csv",
     "horizon_metrics": "rmse_per_horizon.csv",
-    "history": "all_interpolated_new.parquet",
+    "history": "all_interpolated_regression_krigging.parquet",
 }
 REQUIRED = {"forecast", "metrics"}  # history dicek saat diakses (lihat history_path)
 
 COL_REGION, COL_PERIOD, COL_LST = "kabkota", "periode", "LST_C"
 PERIOD_KEYS = ["periode", "tanggal", "date", "bulan"]
 MODEL_COLUMNS = [
-    "Klimatologi mentah", "Klimatologi", "Persistence anomali", "ETS", "SAR",
-    "LightGBM", "Random Forest", "ETS +lambda", "SAR +lambda",
-    "LightGBM +lambda", "Random Forest +lambda",
+    "ETS", "SAR", "LightGBM", "Random Forest",
+    "ETS +lambda", "SAR +lambda", "LightGBM +lambda", "Random Forest +lambda",
 ]
 REGION_ALIASES = {
     "gunungkidul": "Gunungkidul", "gunung kidul": "Gunungkidul",
     "kulonprogo": "Kulon Progo", "kulon progo": "Kulon Progo",
     "sleman": "Sleman", "bantul": "Bantul",
     "kota yogyakarta": "Kota Yogyakarta", "yogyakarta": "Kota Yogyakarta",
+}
+FEATURE_COLUMNS = {
+    "NDVI": "Indeks vegetasi (NDVI)",
+    "NDBI": "Indeks lahan terbangun (NDBI)",
+    "elevasi": "Elevasi",
+    "kemiringan": "Kemiringan",
+    "frak_terbangun": "Fraksi lahan terbangun",
+}
+FEATURE_UNITS = {
+    "NDVI": "indeks",
+    "NDBI": "indeks",
+    "elevasi": "m",
+    "kemiringan": "derajat",
+    "frak_terbangun": "proporsi",
 }
 
 app = FastAPI(title="Dashboard LST DIY")
@@ -161,9 +174,15 @@ def forecast_series(region: str, model: str) -> list[dict]:
 def get_filters():
     """Opsi dropdown header."""
     models = [m for m in MODEL_COLUMNS if m in forecast.columns]
+    forecast_periods = (
+        forecast[COL_PERIOD].dropna().astype(str).str.strip().unique().tolist()
+        if COL_PERIOD in forecast.columns
+        else []
+    )
+    periods = sorted(set(history_periods()) | set(forecast_periods))
     return {
         "regions": sorted(r for r in forecast[COL_REGION].unique() if r),
-        "periods": history_periods(),
+        "periods": periods,
         "models": ["Model terpilih", *models],
     }
 
@@ -199,6 +218,78 @@ def get_history(period: str = "all", region: str = "all"):
     return records(df)
 
 
+@app.get("/api/feature-analysis")
+def get_feature_analysis(
+    period: str = "all",
+    region: str = "all",
+):
+    """Nilai fitur historis dan garis skenario linear satu fitur."""
+    df = read_history()
+    available_periods = sorted(df[COL_PERIOD].dropna().astype(str).unique())
+    if not available_periods:
+        raise HTTPException(500, "Data historis tidak memiliki periode.")
+    if period == "all":
+        period_used = available_periods[-1]
+    elif period in available_periods:
+        period_used = period
+    else:
+        prior_periods = [value for value in available_periods if value <= period]
+        period_used = prior_periods[-1] if prior_periods else available_periods[0]
+
+    rows = df[df[COL_PERIOD] == period_used]
+    normalized_region = normalize_region(region)
+    if normalized_region != "all":
+        if COL_REGION not in rows.columns:
+            raise HTTPException(500, f"Kolom `{COL_REGION}` tidak ada di data historis.")
+        rows = rows[rows[COL_REGION] == normalized_region]
+
+    feature_summaries = []
+    for feature, label in FEATURE_COLUMNS.items():
+        if feature not in rows.columns or COL_LST not in rows.columns:
+            raise HTTPException(500, f"Kolom `{feature}` atau `{COL_LST}` tidak ada di data historis.")
+
+        interpolation_columns = ["LST_C_interp", f"{feature}_interp"]
+        interpolation_columns = list(dict.fromkeys(
+            column for column in interpolation_columns if column in rows.columns
+        ))
+        interpolated = pd.Series(False, index=rows.index)
+        for column in interpolation_columns:
+            flag = rows[column]
+            if pd.api.types.is_bool_dtype(flag):
+                interpolated |= flag.fillna(True)
+            else:
+                interpolated |= flag.astype(str).str.strip().str.lower().isin({"true", "1", "yes"})
+        values = rows.loc[~interpolated, [feature, COL_LST]].copy()
+        values[feature] = pd.to_numeric(values[feature], errors="coerce")
+        values[COL_LST] = pd.to_numeric(values[COL_LST], errors="coerce")
+        values = values.replace([float("inf"), float("-inf")], pd.NA).dropna(subset=[feature, COL_LST])
+
+        count = len(values)
+        x = values[feature]
+        y = values[COL_LST]
+        variance = x.var(ddof=0) if count else 0
+        slope = x.cov(y) / x.var() if count > 1 and variance > 0 else None
+        feature_summaries.append({
+            "feature": feature,
+            "label": label,
+            "unit": FEATURE_UNITS[feature],
+            "count": count,
+            "excluded_interpolated": int(interpolated.sum()),
+            "mean_x": float(x.mean()) if count else None,
+            "mean_lst": float(y.mean()) if count else None,
+            "min_x": float(x.quantile(0.05)) if count else None,
+            "max_x": float(x.quantile(0.95)) if count else None,
+            "slope": float(slope) if slope is not None and pd.notna(slope) else None,
+        })
+
+    return {
+        "period_requested": period,
+        "period_used": period_used,
+        "region": normalized_region,
+        "features": feature_summaries,
+    }
+
+
 @app.get("/api/metrics")
 def get_metrics():
     return records(read_csv("metrics"))
@@ -227,3 +318,9 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 @app.get("/")
 def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8000)

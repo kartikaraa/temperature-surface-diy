@@ -8,6 +8,7 @@ import * as regionalComparison from "../sections/regional-comparison.js";
 import * as modelPerformance from "../sections/model-performance.js";
 import * as historicalForecast from "../sections/historical-forecast.js";
 import * as kpi from "../sections/kpi.js";
+import * as featureAnalysis from "../sections/feature-analysis.js";
 
 const sections = [
     { name: "Spatial map", module: spatialMap },
@@ -15,6 +16,7 @@ const sections = [
     { name: "Model performance", module: modelPerformance },
     { name: "Historical vs forecast", module: historicalForecast },
     { name: "KPI", module: kpi },
+    { name: "Feature analysis", module: featureAnalysis },
 ];
 
 // Memperbarui seluruh section setiap kali filter berubah
@@ -33,7 +35,7 @@ async function refreshAll(filters) {
 
 // Inisialisasi dashboard
 async function start() {
-    await loadDashboardData({ includeHistoricalData: true });
+    await loadDashboardData({ includeHistoricalData: false });
 
     await header.init();
     sections.forEach(({ module }) => module.init());
@@ -43,6 +45,12 @@ async function start() {
 
     // Memuat data awal
     await refreshAll(getFilters());
+
+    loadDashboardData({ includeHistoricalData: true })
+        .then(() => historicalForecast.update(getFilters()))
+        .catch((error) => {
+            console.error("Prediksi test belum dapat dimuat:", error);
+        });
 }
 
 start().catch((error) => {
