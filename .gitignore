@@ -1,2 +1,9 @@
 GEE_Export/
 INTERPOLATED/
+env/
+data/ablasi.csv
+data/all_interpolated_new.parquet
+data/forecast_final_per_set.csv
+data/metrik_gabungan.csv
+data/prediksi_test.csv
+data/rmse_per_horizon.csv
