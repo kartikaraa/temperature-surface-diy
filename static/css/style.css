@@ -71,7 +71,7 @@ h2 { font-size: 1rem; margin: 0 0 .75rem; font-weight: 600; }
 .kpi-card { border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem; min-height: 5.5rem; }
 
 /* Chart & map */
-.chart-box { position: relative; height: 340px; }
+.chart-box { position: relative; height: 300px; }
 #map { height: 420px; border-radius: var(--radius); }
 
 /* Pesan kosong / error (dipakai semua section lewat renderMessage) */
