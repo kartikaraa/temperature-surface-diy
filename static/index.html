@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dashboard LST Daerah Istimewa Yogyakarta</title>
+  <title>LST DIY — Suhu Permukaan Daratan</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="/static/css/style.css" type="text/css">
@@ -15,25 +15,42 @@
 </head>
 <body>
   <header id="dashboard-header">
-    <h1>Suhu Permukaan Daratan (LST) Daerah Istimewa Yogyakarta</h1>
-    <div class="filters">
-      <label>Wilayah
-        <select id="filter-region"><option value="all">Semua wilayah</option></select>
-      </label>
-      <label>Periode
-        <select id="filter-period" aria-label="Pilih periode tahun dan bulan">
-          <option value="all">Semua periode</option>
-        </select>
-      </label>
-      <label>Model forecast
-        <select id="filter-model"></select>
-      </label>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-title-row">
+          <h1>LST DIY</h1>
+          <span id="period-mode-badge" class="mode-badge" aria-live="polite">-</span>
+        </div>
+        <span class="brand-sub">Suhu Permukaan Daratan · D.I. Yogyakarta</span>
+      </div>
+
+      <div class="filters">
+        <label class="filter-group">
+          <span>Wilayah</span>
+          <select id="filter-region" aria-label="Pilih wilayah">
+            <option value="all">Seluruh DIY</option>
+          </select>
+        </label>
+
+        <div class="filter-group">
+          <span>Periode</span>
+          <div class="period-stepper">
+            <button type="button" id="period-prev" class="stepper-btn" aria-label="Periode sebelumnya" title="Periode sebelumnya">&#8249;</button>
+            <select id="filter-period" aria-label="Pilih periode tahun dan bulan"></select>
+            <button type="button" id="period-next" class="stepper-btn" aria-label="Periode berikutnya" title="Periode berikutnya">&#8250;</button>
+          </div>
+        </div>
+
+        <label class="filter-group">
+          <span>Model</span>
+          <select id="filter-model" aria-label="Pilih model forecast"></select>
+        </label>
+      </div>
     </div>
   </header>
 
   <main class="container">
-    <section id="kpi-section">
-      <h2>Ringkasan</h2>
+    <section id="kpi-section" aria-label="Ringkasan LST">
       <div class="kpi-grid">
         <article class="kpi-card" data-kpi="1"></article>
         <article class="kpi-card" data-kpi="2"></article>
@@ -42,77 +59,98 @@
       </div>
     </section>
 
-    <section id="historical-forecast">
-      <h2>Historis dan forecast</h2>
-      <div class="chart-box"><canvas id="chart-historical-forecast"></canvas></div>
-    </section>
-
-    <section id="model-performance">
-      <h2>Performa model</h2>
-      <div id="model-performance-content"></div>
-    </section>
-
-    <section id="spatial-map">
-      <h2>Peta sebaran LST</h2>
+    <section id="spatial-map" class="panel">
+      <div class="panel-header">
+        <h2>Sebaran Spasial</h2>
+        <div class="panel-header-tools">
+          <select id="map-layer" class="panel-select" aria-label="Pilih variabel peta">
+            <option value="LST">LST (°C)</option>
+            <option value="NDVI">NDVI</option>
+            <option value="NDBI">NDBI</option>
+            <option value="elevasi">Elevasi (m)</option>
+            <option value="kemiringan">Kemiringan (°)</option>
+            <option value="frak_terbangun">Fraksi Terbangun</option>
+          </select>
+          <span id="map-meta" class="panel-meta">-</span>
+        </div>
+      </div>
       <div id="map"></div>
     </section>
 
-    <section id="regional-comparison">
-      <h2>Perbandingan kabupaten/kota</h2>
-      <div class="chart-box"><canvas id="chart-regional"></canvas></div>
+    <section id="regional-comparison" class="panel">
+      <div class="panel-header">
+        <h2>Per Kabupaten/Kota</h2>
+        <span id="regional-meta" class="panel-meta">-</span>
+      </div>
+      <div class="chart-box chart-box-regional"><canvas id="chart-regional"></canvas></div>
     </section>
 
-    <section id="feature-analysis">
-      <h2>Nilai variabel lingkungan</h2>
-      <p id="feature-analysis-summary" class="feature-analysis-note" aria-live="polite"></p>
-      <div id="feature-cards" class="variable-cards" aria-live="polite"></div>
-      <div class="what-if-panel">
-        <div class="what-if-heading">
-          <div>
-            <h3>Simulasi skenario</h3>
-            <p class="feature-analysis-note">Pilih satu variabel untuk melihat perkiraan perubahan LST.</p>
+    <section id="historical-forecast" class="panel">
+      <div class="panel-header">
+        <h2>Tren Historis &amp; Forecast</h2>
+        <span id="historical-meta" class="panel-meta">-</span>
+      </div>
+      <div class="chart-box"><canvas id="chart-historical-forecast"></canvas></div>
+    </section>
+
+    <section id="model-performance" class="panel">
+      <div class="panel-header">
+        <h2>Performa Model</h2>
+        <span id="model-meta" class="panel-meta">-</span>
+      </div>
+      <div id="model-performance-content"></div>
+    </section>
+
+    <section id="feature-analysis" class="panel">
+      <div class="panel-header">
+        <h2>Variabel Lingkungan &amp; Simulasi</h2>
+        <span id="feature-meta" class="panel-meta">-</span>
+      </div>
+
+      <div class="feature-layout">
+        <div id="feature-cards" class="variable-list" role="listbox" aria-label="Pilih variabel simulasi"></div>
+
+        <div class="what-if-panel">
+          <div class="what-if-top">
+            <div class="what-if-active">
+              <span class="what-if-kicker">Simulasi</span>
+              <h3 id="scenario-active-label">-</h3>
+            </div>
+            <button type="button" id="scenario-reset" class="btn-reset" disabled>Reset</button>
           </div>
-          <label class="scenario-feature-picker" for="scenario-feature">
-            Variabel
-            <select id="scenario-feature">
-              <option value="NDVI">NDVI</option>
-              <option value="NDBI">NDBI</option>
-              <option value="elevasi">Elevasi</option>
-              <option value="kemiringan">Kemiringan</option>
-              <option value="frak_terbangun">Fraksi lahan terbangun</option>
-            </select>
-          </label>
-        </div>
-        <div class="scenario-control">
-          <div class="scenario-control-label">
-            <label for="feature-scenario">Nilai skenario</label>
-            <output id="feature-scenario-value" for="feature-scenario">-</output>
+
+          <div class="scenario-control">
+            <div class="scenario-control-label">
+              <label for="feature-scenario">Nilai skenario</label>
+              <output id="feature-scenario-value" for="feature-scenario">-</output>
+            </div>
+            <input id="feature-scenario" type="range" min="0" max="1" step="0.01" value="0.5" disabled>
+            <div class="scenario-range" aria-hidden="true">
+              <span id="feature-range-min">-</span>
+              <span id="feature-range-max">-</span>
+            </div>
           </div>
-          <input id="feature-scenario" type="range" min="0" max="1" step="0.01" value="0.5" disabled>
-          <div class="scenario-range" aria-hidden="true">
-            <span id="feature-range-min">-</span>
-            <span id="feature-range-max">-</span>
+
+          <div class="scenario-results">
+            <article class="scenario-result-card">
+              <span>LST Awal</span>
+              <strong id="scenario-baseline-lst">-</strong>
+              <small id="scenario-baseline-value">-</small>
+            </article>
+            <article class="scenario-result-card scenario-result-highlight">
+              <span>Estimasi</span>
+              <strong id="scenario-estimated-lst">-</strong>
+              <small>Skenario</small>
+            </article>
+            <article class="scenario-result-card">
+              <span>Selisih</span>
+              <strong id="scenario-change-lst">-</strong>
+              <small>Dari awal</small>
+            </article>
           </div>
+
+          <p id="feature-scenario-status" class="scenario-footnote" aria-live="polite">Estimasi linear · variabel lain tetap</p>
         </div>
-        <div class="scenario-results">
-          <article class="scenario-result-card">
-            <span>Rata-rata LST awal</span>
-            <strong id="scenario-baseline-lst">-</strong>
-            <small>Nilai fitur awal: <span id="scenario-baseline-value">-</span></small>
-          </article>
-          <article class="scenario-result-card scenario-result-highlight">
-            <span>Perkiraan LST skenario</span>
-            <strong id="scenario-estimated-lst">-</strong>
-            <small>Regresi linear satu variabel</small>
-          </article>
-          <article class="scenario-result-card">
-            <span>Perubahan dari awal</span>
-            <strong id="scenario-change-lst">-</strong>
-            <small>Untuk nilai variabel terpilih</small>
-          </article>
-        </div>
-        <p id="feature-scenario-status" class="feature-analysis-note" aria-live="polite">Memuat data skenario...</p>
-        <p class="scenario-disclaimer">Simulasi ini bersifat eksploratif dari data historis, bukan forecast resmi atau bukti sebab-akibat. Variabel lain dianggap tetap.</p>
       </div>
     </section>
   </main>

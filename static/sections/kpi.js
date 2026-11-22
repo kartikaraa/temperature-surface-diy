@@ -6,7 +6,6 @@ import {
   toNumber,
 } from "../js/store.js";
 
-// Nama kolom nilai LST di data historis (parquet). Sesuaikan bila berbeda.
 const COL_LST = "LST_C";
 
 function format(value) {
@@ -15,7 +14,7 @@ function format(value) {
     : "-";
 }
 
-function setCard(card, label, value, description = "") {
+function setCard(card, label, value, sub = "") {
   if (!card) return;
   const labelEl = document.createElement("span");
   labelEl.className = "kpi-label";
@@ -23,15 +22,21 @@ function setCard(card, label, value, description = "") {
   const valueEl = document.createElement("strong");
   valueEl.className = "kpi-value";
   valueEl.textContent = value;
-  const detailEl = document.createElement("small");
-  detailEl.className = "kpi-description";
-  detailEl.textContent = description;
-  card.replaceChildren(labelEl, valueEl, detailEl);
+
+  if (sub) {
+    const subEl = document.createElement("span");
+    subEl.className = "kpi-sub";
+    subEl.textContent = sub;
+    card.replaceChildren(labelEl, valueEl, subEl);
+  } else {
+    card.replaceChildren(labelEl, valueEl);
+  }
 }
 
 export function init() {
-  document.querySelectorAll(".kpi-card").forEach((card) => {
-    card.textContent = "Memuat data...";
+  const labels = ["Rata-rata LST", "Minimum", "Maksimum", "Titik Grid"];
+  document.querySelectorAll(".kpi-card").forEach((card, index) => {
+    setCard(card, labels[index] || "-", "-");
   });
 }
 
@@ -46,12 +51,11 @@ export async function update(filters = {}) {
 
   let rows;
   try {
-    // Periode forecast memakai data forecast; periode lain memakai data historis.
     rows = isForecast
       ? forecastRows
       : await loadHistory({ period: filters.period, region: "all" });
   } catch (error) {
-    cards.forEach((card) => { card.textContent = "Data tidak dapat dimuat."; });
+    cards.forEach((card) => setCard(card, "Error", "-"));
     throw error;
   }
 
@@ -65,7 +69,6 @@ export async function update(filters = {}) {
       : toNumber(row[COL_LST]))
     .filter((value) => Number.isFinite(value));
 
-  // Loop biasa (bukan Math.min(...values)) agar aman untuk puluhan ribu titik.
   let sum = 0;
   let min = Infinity;
   let max = -Infinity;
@@ -75,13 +78,18 @@ export async function update(filters = {}) {
     if (value > max) max = value;
   });
   const mean = values.length ? sum / values.length : NaN;
-  if (!values.length) { min = NaN; max = NaN; }
+  if (!values.length) {
+    min = NaN;
+    max = NaN;
+  }
 
   const periodShown = rows.find((row) => row.periode)?.periode ?? "-";
-  const context = `${periodShown} · ${selectedRegion ?? "Seluruh DIY"}`;
+  const spread = Number.isFinite(min) && Number.isFinite(max)
+    ? `Rentang ${(max - min).toLocaleString("id-ID", { maximumFractionDigits: 1 })} °C`
+    : "";
 
-  setCard(cards[0], "Rata-rata LST", format(mean), context);
-  setCard(cards[1], "LST minimum", format(min), context);
-  setCard(cards[2], "LST maksimum", format(max), context);
-  setCard(cards[3], "Jumlah grid", values.length.toLocaleString("id-ID"), "Titik grid dengan nilai LST tersedia");
+  setCard(cards[0], "Rata-rata LST", format(mean), selectedRegion ?? "Seluruh DIY");
+  setCard(cards[1], "Minimum", format(min));
+  setCard(cards[2], "Maksimum", format(max), spread);
+  setCard(cards[3], "Titik Grid", values.length.toLocaleString("id-ID"), periodShown);
 }

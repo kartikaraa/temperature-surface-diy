@@ -2,7 +2,9 @@ import { loadFeatureAnalysis } from "../js/store.js";
 
 const section = document.querySelector("#feature-analysis");
 const cards = document.querySelector("#feature-cards");
-const featureSelect = document.querySelector("#scenario-feature");
+const featureMeta = document.querySelector("#feature-meta");
+const activeLabel = document.querySelector("#scenario-active-label");
+const resetBtn = document.querySelector("#scenario-reset");
 const scenarioInput = document.querySelector("#feature-scenario");
 const scenarioValue = document.querySelector("#feature-scenario-value");
 const rangeMin = document.querySelector("#feature-range-min");
@@ -11,21 +13,21 @@ const baselineFeatureValue = document.querySelector("#scenario-baseline-value");
 const baselineLST = document.querySelector("#scenario-baseline-lst");
 const estimatedLST = document.querySelector("#scenario-estimated-lst");
 const changeLST = document.querySelector("#scenario-change-lst");
-const summary = document.querySelector("#feature-analysis-summary");
 const scenarioStatus = document.querySelector("#feature-scenario-status");
 
 const FEATURES = {
-  NDVI: { label: "NDVI", unit: "indeks" },
-  NDBI: { label: "NDBI", unit: "indeks" },
+  NDVI: { label: "NDVI", unit: "" },
+  NDBI: { label: "NDBI", unit: "" },
   elevasi: { label: "Elevasi", unit: "m" },
-  kemiringan: { label: "Kemiringan", unit: "derajat" },
-  frak_terbangun: { label: "Fraksi lahan terbangun", unit: "proporsi" },
+  kemiringan: { label: "Kemiringan", unit: "°" },
+  frak_terbangun: { label: "Fraksi Terbangun", unit: "%" },
 };
 
 const REQUIRED_ELEMENTS = [
   ["#feature-analysis", section],
   ["#feature-cards", cards],
-  ["#scenario-feature", featureSelect],
+  ["#scenario-active-label", activeLabel],
+  ["#scenario-reset", resetBtn],
   ["#feature-scenario", scenarioInput],
   ["#feature-scenario-value", scenarioValue],
   ["#feature-range-min", rangeMin],
@@ -34,20 +36,21 @@ const REQUIRED_ELEMENTS = [
   ["#scenario-baseline-lst", baselineLST],
   ["#scenario-estimated-lst", estimatedLST],
   ["#scenario-change-lst", changeLST],
-  ["#feature-analysis-summary", summary],
   ["#feature-scenario-status", scenarioStatus],
 ];
 
 let analysisByFeature = new Map();
+let selectedFeature = "NDVI";
 let currentFilters = {};
-let currentPeriod = "-";
 let requestId = 0;
 let initialized = false;
 
-function formatNumber(value, digits = 2) {
-  return Number.isFinite(value)
-    ? value.toLocaleString("id-ID", { maximumFractionDigits: digits })
-    : "-";
+function formatNumber(value, digits = 2, fixed = false) {
+  if (!Number.isFinite(value)) return "-";
+  return value.toLocaleString("id-ID", {
+    minimumFractionDigits: fixed ? digits : 0,
+    maximumFractionDigits: digits,
+  });
 }
 
 function formatFeatureValue(value, feature) {
@@ -55,38 +58,62 @@ function formatFeatureValue(value, feature) {
   if (feature === "frak_terbangun") {
     return `${formatNumber(value * 100, 1)}%`;
   }
-  return `${formatNumber(value, 3)} ${FEATURES[feature].unit}`;
+  if (feature === "elevasi") {
+    return `${formatNumber(value, 0)} m`;
+  }
+  if (feature === "kemiringan") {
+    return `${formatNumber(value, 1)}°`;
+  }
+  return formatNumber(value, 3);
 }
 
-function renderCards(features, period) {
+function renderCards(features) {
   cards.replaceChildren();
   features.forEach((analysis) => {
-    const card = document.createElement("article");
-    card.className = "variable-card";
+    const isActive = analysis.feature === selectedFeature;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `variable-card${isActive ? " is-active" : ""}`;
+    btn.dataset.feature = analysis.feature;
+    btn.setAttribute("role", "option");
+    btn.setAttribute("aria-selected", String(isActive));
 
-    const label = document.createElement("h3");
-    label.textContent = analysis.label;
-    const value = document.createElement("p");
+    const name = document.createElement("span");
+    name.className = "variable-card-name";
+    name.textContent = FEATURES[analysis.feature]?.label || analysis.label;
+
+    const value = document.createElement("span");
     value.className = "variable-card-value";
     value.textContent = formatFeatureValue(analysis.mean_x, analysis.feature);
-    const detail = document.createElement("p");
-    detail.className = "variable-card-detail";
-    detail.textContent = analysis.count
-      ? `${analysis.count.toLocaleString("id-ID")} grid terukur`
-      : "Tidak ada data terukur";
 
-    card.append(label, value, detail);
-    cards.appendChild(card);
+    btn.append(name, value);
+    btn.addEventListener("click", () => {
+      if (selectedFeature === analysis.feature) return;
+      selectedFeature = analysis.feature;
+      syncActiveCard();
+      renderScenario(true);
+    });
+    cards.appendChild(btn);
   });
-  summary.textContent =
-    `Rata-rata nilai variabel pada ${period}. Baris interpolasi dikecualikan dari perhitungan.`;
+}
+
+function syncActiveCard() {
+  cards.querySelectorAll(".variable-card").forEach((el) => {
+    const isActive = el.dataset.feature === selectedFeature;
+    el.classList.toggle("is-active", isActive);
+    el.setAttribute("aria-selected", String(isActive));
+  });
 }
 
 function renderScenario(resetToAverage = false) {
   changeLST.classList.remove("is-warmer", "is-cooler");
-  const analysis = analysisByFeature.get(featureSelect.value);
+  const analysis = analysisByFeature.get(selectedFeature);
+  const meta = FEATURES[selectedFeature];
+  activeLabel.textContent = meta?.label || selectedFeature;
+
   if (!analysis || !analysis.count) {
     scenarioInput.disabled = true;
+    resetBtn.disabled = true;
     scenarioValue.textContent = "-";
     rangeMin.textContent = "-";
     rangeMax.textContent = "-";
@@ -94,12 +121,12 @@ function renderScenario(resetToAverage = false) {
     baselineLST.textContent = "-";
     estimatedLST.textContent = "-";
     changeLST.textContent = "-";
-    scenarioStatus.textContent = "Tidak ada data terukur untuk variabel ini.";
+    scenarioStatus.textContent = "Data tidak tersedia.";
     return;
   }
 
   baselineFeatureValue.textContent = formatFeatureValue(analysis.mean_x, analysis.feature);
-  baselineLST.textContent = `${formatNumber(analysis.mean_lst)} °C`;
+  baselineLST.textContent = `${formatNumber(analysis.mean_lst, 2, true)} °C`;
   rangeMin.textContent = formatFeatureValue(analysis.min_x, analysis.feature);
   rangeMax.textContent = formatFeatureValue(analysis.max_x, analysis.feature);
 
@@ -109,15 +136,14 @@ function renderScenario(resetToAverage = false) {
   const hasSlope = Number.isFinite(analysis.slope);
   scenarioInput.disabled = !hasRange || !hasSlope;
 
+  const clampedMean = Math.min(analysis.max_x, Math.max(analysis.min_x, analysis.mean_x));
+
   if (hasRange) {
     scenarioInput.min = String(analysis.min_x);
     scenarioInput.max = String(analysis.max_x);
     scenarioInput.step = String(analysis.step || Math.max((analysis.max_x - analysis.min_x) / 200, 0.0001));
     if (resetToAverage || !Number.isFinite(Number(scenarioInput.value))) {
-      scenarioInput.value = String(Math.min(
-        analysis.max_x,
-        Math.max(analysis.min_x, analysis.mean_x),
-      ));
+      scenarioInput.value = String(clampedMean);
     }
   } else {
     scenarioInput.value = String(analysis.mean_x);
@@ -125,22 +151,25 @@ function renderScenario(resetToAverage = false) {
 
   const value = Number(scenarioInput.value);
   scenarioValue.textContent = formatFeatureValue(value, analysis.feature);
+
+  const stepSize = Number(scenarioInput.step) || 0.01;
+  resetBtn.disabled = scenarioInput.disabled || Math.abs(value - clampedMean) < stepSize * 0.6;
+
   if (!hasSlope) {
     estimatedLST.textContent = "-";
     changeLST.textContent = "-";
-    scenarioStatus.textContent = "Data belum cukup bervariasi untuk menghitung skenario.";
+    scenarioStatus.textContent = "Variasi data belum cukup untuk simulasi.";
     return;
   }
 
   const estimate = analysis.mean_lst + analysis.slope * (value - analysis.mean_x);
-  const change = estimate - analysis.mean_lst;
-  estimatedLST.textContent = `${formatNumber(estimate)} °C`;
-  changeLST.textContent = `${change > 0 ? "+" : ""}${formatNumber(change)} °C`;
-  changeLST.classList.toggle("is-warmer", change > 0.005);
-  changeLST.classList.toggle("is-cooler", change < -0.005);
-  scenarioStatus.textContent =
-    `Skenario ${FEATURES[analysis.feature].label} ${formatFeatureValue(value, analysis.feature)} ` +
-    `dibandingkan dengan rata-rata historis periode ${currentPeriod}.`;
+  const rawChange = estimate - analysis.mean_lst;
+  const displayChange = Math.abs(rawChange) < 0.005 ? 0 : rawChange;
+  estimatedLST.textContent = `${formatNumber(estimate, 2, true)} °C`;
+  changeLST.textContent = `${displayChange > 0 ? "+" : ""}${formatNumber(displayChange, 2, true)} °C`;
+  changeLST.classList.toggle("is-warmer", displayChange > 0);
+  changeLST.classList.toggle("is-cooler", displayChange < 0);
+  scenarioStatus.textContent = "Estimasi linear · variabel lain tetap";
 }
 
 export function init() {
@@ -151,8 +180,8 @@ export function init() {
     console.error(`Elemen analisis fitur tidak ditemukan: ${missingElements.join(", ")}`);
     return;
   }
-  featureSelect.addEventListener("change", () => renderScenario(true));
-  scenarioInput.addEventListener("input", () => renderScenario());
+  scenarioInput.addEventListener("input", () => renderScenario(false));
+  resetBtn.addEventListener("click", () => renderScenario(true));
   initialized = true;
 }
 
@@ -162,22 +191,27 @@ export async function update(filters = {}) {
 
   currentFilters = { ...filters };
   const thisRequest = ++requestId;
-  summary.textContent = "Memuat nilai variabel...";
-  scenarioStatus.textContent = "Memuat data skenario...";
   scenarioInput.disabled = true;
+  resetBtn.disabled = true;
 
   try {
     const result = await loadFeatureAnalysis(currentFilters);
     if (thisRequest !== requestId) return;
 
-    currentPeriod = result.period_used || "-";
+    if (featureMeta) {
+      featureMeta.textContent = result.period_used || "-";
+    }
     analysisByFeature = new Map(result.features.map((analysis) => [analysis.feature, analysis]));
-    renderCards(result.features, result.period_used);
+    if (!analysisByFeature.has(selectedFeature) && result.features.length) {
+      selectedFeature = result.features[0].feature;
+    }
+    renderCards(result.features);
     renderScenario(true);
   } catch (error) {
     if (thisRequest !== requestId) return;
-    summary.textContent = `Nilai variabel gagal dimuat: ${error.message}`;
-    scenarioStatus.textContent = "Simulasi tidak tersedia karena data analisis gagal dimuat.";
+    if (featureMeta) featureMeta.textContent = "-";
+    scenarioStatus.textContent = `Gagal memuat: ${error.message}`;
     scenarioInput.disabled = true;
+    resetBtn.disabled = true;
   }
 }

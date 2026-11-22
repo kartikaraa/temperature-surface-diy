@@ -2,13 +2,21 @@ import {
   getAvailableModels,
   getAvailablePeriods,
   getAvailableRegions,
+  getData,
   getFilters,
+  onFilterChange,
   setFilters,
 } from "../js/store.js";
 
 const regionSelect = document.querySelector("#filter-region");
 const periodSelect = document.querySelector("#filter-period");
 const modelSelect = document.querySelector("#filter-model");
+const prevBtn = document.querySelector("#period-prev");
+const nextBtn = document.querySelector("#period-next");
+const modeBadge = document.querySelector("#period-mode-badge");
+
+let sortedPeriods = [];
+let forecastPeriodSet = new Set();
 
 function fillSelect(select, options, selectedValue) {
   if (!select) return;
@@ -22,15 +30,66 @@ function fillSelect(select, options, selectedValue) {
   });
 }
 
+function fillGroupedPeriods(select, periods, forecastSet, selectedValue) {
+  if (!select) return;
+  select.replaceChildren();
+
+  const histPeriods = periods.filter((p) => !forecastSet.has(p));
+  const fcPeriods = periods.filter((p) => forecastSet.has(p));
+
+  const appendGroup = (label, items) => {
+    if (!items.length) return;
+    const group = document.createElement("optgroup");
+    group.label = label;
+    items.forEach((period) => {
+      const option = document.createElement("option");
+      option.value = period;
+      option.textContent = period;
+      option.selected = period === selectedValue;
+      group.appendChild(option);
+    });
+    select.appendChild(group);
+  };
+
+  appendGroup("Historis", histPeriods);
+  appendGroup("Forecast", fcPeriods);
+}
+
+function syncHeaderUI(filters) {
+  if (regionSelect && filters.region !== undefined) {
+    regionSelect.value = filters.region;
+  }
+  if (periodSelect && filters.period !== undefined && sortedPeriods.includes(filters.period)) {
+    periodSelect.value = filters.period;
+  }
+  if (modelSelect && filters.model !== undefined) {
+    modelSelect.value = filters.model;
+  }
+
+  const idx = sortedPeriods.indexOf(filters.period);
+  if (prevBtn) prevBtn.disabled = idx <= 0;
+  if (nextBtn) nextBtn.disabled = idx === -1 || idx >= sortedPeriods.length - 1;
+
+  if (modeBadge) {
+    const isForecast = forecastPeriodSet.has(filters.period);
+    modeBadge.textContent = isForecast ? "Forecast" : "Historis";
+    modeBadge.classList.toggle("is-forecast", isForecast);
+    modeBadge.classList.toggle("is-historical", !isForecast);
+  }
+}
+
 export async function init() {
+  const { forecast } = getData();
+  forecastPeriodSet = new Set(
+    forecast.map((row) => String(row.periode || "").trim()).filter(Boolean),
+  );
+  sortedPeriods = getAvailablePeriods();
+
   const regions = [
-    { value: "all", label: "Semua wilayah" },
+    { value: "all", label: "Seluruh DIY" },
     ...getAvailableRegions().map((region) => ({ value: region, label: region })),
   ];
-  const periods = [
-    { value: "all", label: "Semua periode" },
-    ...getAvailablePeriods().map((period) => ({ value: period, label: period })),
-  ];
+
   const allowedModels = new Set([
     "Model terpilih",
     "ETS",
@@ -47,20 +106,37 @@ export async function init() {
     .map((model) => ({ value: model, label: model }));
 
   const current = getFilters();
-  const latestPeriod = getAvailablePeriods().at(-1) || "all";
+  const latestPeriod = sortedPeriods.at(-1) || "all";
   const initialModel = models.some((item) => item.value === current.model)
     ? current.model
     : (models.some((item) => item.value === "LightGBM") ? "LightGBM" : models[0]?.value || "");
-  const initialPeriod = periods.some((item) => item.value === current.period) && current.period !== "all"
+  const initialPeriod = sortedPeriods.includes(current.period)
     ? current.period
     : latestPeriod;
 
   fillSelect(regionSelect, regions, "all");
-  fillSelect(periodSelect, periods, initialPeriod);
+  fillGroupedPeriods(periodSelect, sortedPeriods, forecastPeriodSet, initialPeriod);
   fillSelect(modelSelect, models, initialModel);
-  setFilters({ region: "all", period: initialPeriod, model: initialModel });
+
+  const initialFilters = { region: "all", period: initialPeriod, model: initialModel };
+  setFilters(initialFilters);
+  syncHeaderUI(initialFilters);
+
+  onFilterChange(syncHeaderUI);
 
   regionSelect?.addEventListener("change", () => setFilters({ region: regionSelect.value }));
   periodSelect?.addEventListener("change", () => setFilters({ period: periodSelect.value }));
   modelSelect?.addEventListener("change", () => setFilters({ model: modelSelect.value }));
+
+  prevBtn?.addEventListener("click", () => {
+    const idx = sortedPeriods.indexOf(getFilters().period);
+    if (idx > 0) setFilters({ period: sortedPeriods[idx - 1] });
+  });
+
+  nextBtn?.addEventListener("click", () => {
+    const idx = sortedPeriods.indexOf(getFilters().period);
+    if (idx !== -1 && idx < sortedPeriods.length - 1) {
+      setFilters({ period: sortedPeriods[idx + 1] });
+    }
+  });
 }

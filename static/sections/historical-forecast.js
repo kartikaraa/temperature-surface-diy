@@ -1,6 +1,7 @@
 import { getData, getForecastValue, loadTimeseries, toNumber } from "../js/store.js";
 
 const canvas = document.querySelector("#chart-historical-forecast");
+const historicalMeta = document.querySelector("#historical-meta");
 let chart = null;
 
 function meanByPeriod(rows, periodKey, valueGetter) {
@@ -34,19 +35,91 @@ export function init() {
     data: {
       labels: [],
       datasets: [
-        { label: "LST historis", data: [], borderColor: "#2878b5", backgroundColor: "rgba(40,120,181,.12)", pointRadius: 0, borderWidth: 2, tension: 0.2, spanGaps: true },
-        { label: "Prediksi data test", data: [], borderColor: "#8756a5", pointRadius: 2, borderWidth: 1.8, borderDash: [4, 3], tension: 0.15, spanGaps: true },
-        { label: "LST forecast", data: [], borderColor: "#e67e22", backgroundColor: "rgba(230,126,34,.12)", pointRadius: 2, borderWidth: 2, borderDash: [6, 4], tension: 0.2, spanGaps: true },
+        {
+          label: "Historis",
+          data: [],
+          borderColor: "#1d6fa5",
+          backgroundColor: "rgba(29, 111, 165, 0.08)",
+          fill: true,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          borderWidth: 2,
+          tension: 0.25,
+          spanGaps: true,
+        },
+        {
+          label: "Prediksi test",
+          data: [],
+          borderColor: "#6d59a8",
+          pointRadius: 1.8,
+          pointHoverRadius: 4,
+          borderWidth: 1.75,
+          borderDash: [4, 3],
+          tension: 0.2,
+          spanGaps: true,
+        },
+        {
+          label: "Forecast",
+          data: [],
+          borderColor: "#d95826",
+          backgroundColor: "rgba(217, 88, 38, 0.08)",
+          fill: true,
+          pointRadius: 2.2,
+          pointHoverRadius: 4.5,
+          borderWidth: 2.2,
+          borderDash: [6, 4],
+          tension: 0.25,
+          spanGaps: true,
+        },
       ],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: "index", intersect: false },
-      plugins: { legend: { position: "bottom" } },
+      plugins: {
+        title: { display: false },
+        legend: {
+          position: "bottom",
+          labels: {
+            boxWidth: 12,
+            boxHeight: 3,
+            padding: 16,
+            color: "#334155",
+            font: { family: "IBM Plex Sans, sans-serif", size: 12, weight: "500" },
+          },
+        },
+        tooltip: {
+          backgroundColor: "#121c26",
+          padding: 10,
+          cornerRadius: 6,
+          callbacks: {
+            label: (ctx) => {
+              const v = ctx.parsed.y;
+              return Number.isFinite(v) ? ` ${ctx.dataset.label}: ${v.toFixed(2)} °C` : null;
+            },
+          },
+        },
+      },
       scales: {
-        x: { title: { display: true, text: "Periode" } },
-        y: { title: { display: true, text: "LST (°C)" } },
+        x: {
+          grid: { display: false },
+          border: { color: "#e1e7ed" },
+          ticks: {
+            color: "#5f6f7e",
+            maxTicksLimit: 10,
+            font: { family: "IBM Plex Sans, sans-serif", size: 11 },
+          },
+        },
+        y: {
+          grid: { color: "#eef2f6" },
+          border: { display: false },
+          ticks: {
+            color: "#5f6f7e",
+            font: { family: "IBM Plex Sans, sans-serif", size: 11 },
+            callback: (v) => `${v}°`,
+          },
+        },
       },
     },
   });
@@ -58,10 +131,9 @@ export async function update(filters = {}) {
 
   const { forecast, testPredictions } = getData();
 
-  // Rata-rata historis per periode sudah dihitung di backend (/api/timeseries)
   const { historical = [] } = await loadTimeseries(filters);
   const historicalByPeriod = new Map(
-    historical.filter((p) => Number.isFinite(p.lst)).map((p) => [p.periode, p.lst])
+    historical.filter((p) => Number.isFinite(p.lst)).map((p) => [p.periode, p.lst]),
   );
   const forecastRows = forecast.filter((row) => {
     return !filters.region || filters.region === "all" ||
@@ -79,29 +151,17 @@ export async function update(filters = {}) {
     ...testPredictionByPeriod.keys(),
     ...forecastByPeriod.keys(),
   ])].sort();
+
   chart.data.labels = labels;
   chart.data.datasets[0].data = labels.map((period) => historicalByPeriod.get(period) ?? null);
   chart.data.datasets[1].data = labels.map((period) => testPredictionByPeriod.get(period) ?? null);
   chart.data.datasets[2].data = labels.map((period) => forecastByPeriod.get(period) ?? null);
-  chart.options.plugins.title = {
-    display: true,
-    text: `Rata-rata LST historis dan forecast${filters.region && filters.region !== "all" ? ` | ${filters.region}` : " | DIY"}`,
-  };
+  chart.data.datasets[1].hidden = !testModelKey || testPredictionByPeriod.size === 0;
   chart.update();
 
-  const section = document.querySelector("#historical-forecast");
-  let note = section?.querySelector(".historical-data-note");
-  if (section && !note) {
-    note = document.createElement("p");
-    note.className = "historical-data-note";
-    section.appendChild(note);
-  }
-  if (note) {
-    const notes = [];
-    if (!testModelKey && testPredictions.length) {
-      notes.push("Seri prediksi data test tidak ditampilkan saat pilihan model menggunakan Model terpilih karena CSV test tidak memiliki kolom LST_terpilih.");
-    }
-    notes.push("Semua nilai pada grafik merupakan rata-rata per periode.");
-    note.textContent = notes.join(" ");
+  if (historicalMeta) {
+    historicalMeta.textContent = filters.region && filters.region !== "all"
+      ? filters.region
+      : "Seluruh DIY";
   }
 }

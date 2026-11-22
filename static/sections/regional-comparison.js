@@ -1,15 +1,17 @@
 import {
   getData,
+  getFilters,
   getForecastValue,
   loadHistory,
   normalizeRegion,
+  setFilters,
   toNumber,
 } from "../js/store.js";
 
-// Nama kolom nilai LST di data historis (parquet). Sesuaikan bila berbeda.
 const COL_LST = "LST_C";
 
 const section = document.querySelector("#regional-comparison");
+const regionalMeta = document.querySelector("#regional-meta");
 let chart = null;
 
 function aggregateRegion(rows, isForecast, model) {
@@ -47,6 +49,7 @@ export function init() {
   }
   if (typeof Chart === "undefined") {
     const message = document.createElement("p");
+    message.className = "state-msg";
     message.textContent = "Chart.js belum dimuat.";
     section.appendChild(message);
     return;
@@ -56,19 +59,65 @@ export function init() {
 
   chart = new Chart(canvas, {
     type: "bar",
-    data: { labels: [], datasets: [{ label: "Rata-rata LST", data: [], backgroundColor: [], borderColor: [], borderWidth: 1, borderRadius: 5 }] },
+    data: {
+      labels: [],
+      datasets: [{
+        label: "Rata-rata LST",
+        data: [],
+        backgroundColor: [],
+        borderRadius: 6,
+        barThickness: 28,
+      }],
+    },
     options: {
       indexAxis: "y",
       responsive: true,
       maintainAspectRatio: false,
+      layout: { padding: { right: 54, left: 2, top: 4, bottom: 2 } },
+      onHover: (event, elements) => {
+        if (event.native?.target) {
+          event.native.target.style.cursor = elements.length ? "pointer" : "default";
+        }
+      },
+      onClick: (_event, elements) => {
+        if (!elements.length) return;
+        const clickedRegion = chart.data.labels[elements[0].index];
+        if (!clickedRegion) return;
+        const current = normalizeRegion(getFilters().region);
+        setFilters({ region: current === clickedRegion ? "all" : clickedRegion });
+      },
       plugins: {
         legend: { display: false },
-        title: { display: true, text: "Rata-rata LST historis per Kabupaten/Kota" },
-        tooltip: { enabled: false },
+        title: { display: false },
+        tooltip: {
+          backgroundColor: "#121c26",
+          padding: 10,
+          cornerRadius: 6,
+          displayColors: false,
+          callbacks: {
+            label: (ctx) => `${Number(ctx.parsed.x).toFixed(2)} °C (klik untuk filter)`,
+          },
+        },
       },
       scales: {
-        x: { title: { display: true, text: "LST (°C)" }, grace: "12%" },
-        y: { grid: { display: false } },
+        x: {
+          grid: { color: "#eef2f6" },
+          border: { display: false },
+          ticks: {
+            color: "#5f6f7e",
+            font: { family: "IBM Plex Sans, sans-serif", size: 11 },
+            callback: (v) => `${v}°`,
+          },
+          grace: "10%",
+        },
+        y: {
+          grid: { display: false },
+          border: { display: false },
+          ticks: {
+            color: "#121c26",
+            font: { family: "IBM Plex Sans, sans-serif", size: 12, weight: "500" },
+          },
+        },
       },
     },
     plugins: [{
@@ -76,19 +125,19 @@ export function init() {
       afterDatasetsDraw(chartInstance) {
         const dataset = chartInstance.data.datasets[0];
         const meta = chartInstance.getDatasetMeta(0);
-        const context = chartInstance.ctx;
-        context.save();
-        context.fillStyle = getComputedStyle(chartInstance.canvas).color;
-        context.font = "600 12px sans-serif";
-        context.textAlign = "left";
-        context.textBaseline = "middle";
+        const ctx = chartInstance.ctx;
+        ctx.save();
+        ctx.fillStyle = "#121c26";
+        ctx.font = "600 12px 'IBM Plex Sans', sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
         meta.data.forEach((bar, index) => {
           const value = dataset.data[index];
           if (Number.isFinite(value)) {
-            context.fillText(`${Number(value).toFixed(2)} °C`, bar.x + 7, bar.y);
+            ctx.fillText(`${Number(value).toFixed(2)} °C`, bar.x + 8, bar.y);
           }
         });
-        context.restore();
+        ctx.restore();
       },
     }],
   });
@@ -98,9 +147,6 @@ export async function update(filters = {}) {
   if (!chart) init();
   if (!chart) return;
 
-  // Perbandingan tetap menampilkan semua kabupaten/kota; filter wilayah hanya memberi
-  // penanda warna. Memakai data yang sama dengan peta (cache per periode di store.js),
-  // dan periode "all" diganti periode terbaru oleh loadHistory().
   const { forecast } = getData();
   const forecastRows = filters.period && filters.period !== "all"
     ? forecast.filter((row) => row.periode === filters.period)
@@ -117,13 +163,15 @@ export async function update(filters = {}) {
 
   chart.data.labels = summary.map((item) => item.region);
   chart.data.datasets[0].data = summary.map((item) => item.mean);
-  chart.data.datasets[0].backgroundColor = summary.map((item) =>
-    selectedRegion && item.region === selectedRegion ? "rgba(230,126,34,.9)" : "rgba(45,130,210,.72)"
-  );
-  chart.data.datasets[0].borderColor = summary.map((item) =>
-    selectedRegion && item.region === selectedRegion ? "#b85d16" : "#2878b5"
-  );
-  chart.options.plugins.title.text =
-    `Rata-rata LST ${isForecast ? "forecast" : "historis"} per Kabupaten/Kota | ${periodShown}`;
+  chart.data.datasets[0].backgroundColor = summary.map((item) => {
+    if (selectedRegion) {
+      return item.region === selectedRegion ? "#d95826" : "rgba(29, 111, 165, 0.25)";
+    }
+    return isForecast ? "rgba(217, 88, 38, 0.82)" : "rgba(29, 111, 165, 0.82)";
+  });
   chart.update();
+
+  if (regionalMeta) {
+    regionalMeta.textContent = periodShown;
+  }
 }

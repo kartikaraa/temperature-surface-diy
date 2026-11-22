@@ -1,6 +1,7 @@
 import { getData } from "../js/store.js";
 
 const container = document.querySelector("#model-performance-content");
+const modelMeta = document.querySelector("#model-meta");
 
 function numberOrNull(value) {
   if (value === null || value === undefined || String(value).trim() === "") return null;
@@ -10,21 +11,22 @@ function numberOrNull(value) {
 
 function format(value, digits = 3) {
   const number = numberOrNull(value);
-  return number === null ? "-" : number.toFixed(digits);
+  return number === null
+    ? "-"
+    : number.toLocaleString("id-ID", {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
 }
 
 function renderMetrics(row) {
-  const heading = document.createElement("h3");
-  heading.textContent = "Perbandingan Performa Model";
-  container.appendChild(heading);
-
   const cards = document.createElement("div");
   cards.className = "model-performance-cards";
   [
     { label: "RMSE", value: `${format(row.RMSE)} °C` },
     { label: "MAE", value: `${format(row.MAE)} °C` },
     { label: "Bias", value: `${format(row.Bias)} °C` },
-    { label: "R² LST", value: format(row["R2 LST"]) },
+    { label: "R²", value: format(row["R2 LST"]) },
   ].forEach((item) => {
     const card = document.createElement("div");
     card.className = "model-metric-card";
@@ -45,13 +47,14 @@ export function init() {
     console.error("Container #model-performance-content tidak ditemukan.");
     return;
   }
-  container.textContent = "Memuat evaluasi model...";
+  container.replaceChildren();
 }
 
 export async function update(filters = {}) {
   if (!container) return;
   const { metrics, forecast } = getData();
   container.replaceChildren();
+
   let selectedMetricModel = filters.model;
   if (selectedMetricModel === "Model terpilih") {
     const counts = new Map();
@@ -61,12 +64,19 @@ export async function update(filters = {}) {
     });
     selectedMetricModel = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "LightGBM";
   }
+
   const selected = metrics.find((row) => row.model === selectedMetricModel)
     || metrics.find((row) => row.model === "LightGBM")
     || metrics[0];
+
+  if (modelMeta) {
+    modelMeta.textContent = selected?.model || "-";
+  }
+
   if (!selected) {
     const empty = document.createElement("p");
-    empty.textContent = "Data metrik performa belum tersedia.";
+    empty.className = "state-msg";
+    empty.textContent = "Metrik tidak tersedia.";
     container.appendChild(empty);
     return;
   }
