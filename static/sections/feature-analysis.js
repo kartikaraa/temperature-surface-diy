@@ -112,7 +112,7 @@ function renderScenario(resetToAverage = false) {
   if (hasRange) {
     scenarioInput.min = String(analysis.min_x);
     scenarioInput.max = String(analysis.max_x);
-    scenarioInput.step = String(Math.max((analysis.max_x - analysis.min_x) / 200, 0.0001));
+    scenarioInput.step = String(analysis.step || Math.max((analysis.max_x - analysis.min_x) / 200, 0.0001));
     if (resetToAverage || !Number.isFinite(Number(scenarioInput.value))) {
       scenarioInput.value = String(Math.min(
         analysis.max_x,

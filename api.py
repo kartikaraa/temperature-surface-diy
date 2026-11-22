@@ -10,6 +10,7 @@ ASUMSI yang perlu dicek (ubah konstanta di bawah bila beda):
     dan kolom `kabkota`
 """
 import html
+import math
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -149,6 +150,7 @@ def read_history() -> pd.DataFrame:
         df[COL_REGION] = df[COL_REGION].map(normalize_region)
     return df
 
+
 @lru_cache(maxsize=32)
 def history_series(region: str) -> list[dict]:
     """Rata-rata LST historis per periode (seluruh koordinat dalam wilayah)."""
@@ -160,6 +162,7 @@ def history_series(region: str) -> list[dict]:
     s = df.groupby(COL_PERIOD)[COL_LST].mean().sort_index()
     return [{"periode": p, "lst": None if pd.isna(v) else round(float(v), 3)} for p, v in s.items()]
 
+
 def forecast_series(region: str, model: str) -> list[dict]:
     """Rata-rata LST forecast per periode untuk model yang dipilih."""
     df = forecast if region == "all" else forecast[forecast[COL_REGION] == region]
@@ -168,6 +171,75 @@ def forecast_series(region: str, model: str) -> list[dict]:
         col = "LST_terpilih"
     s = pd.to_numeric(df[col], errors="coerce").groupby(df[COL_PERIOD]).mean().sort_index()
     return [{"periode": p, "lst": None if pd.isna(v) else round(float(v), 3)} for p, v in s.items()]
+
+
+# ---------- Batas simulasi fitur (keseluruhan data) ----------
+def calculate_nice_bounds(feature: str, raw_min: float, raw_max: float) -> tuple[float, float, float]:
+    """Menghitung batas min, max yang rapi dan step untuk simulasi skenario variabel."""
+    f_lower = feature.lower()
+    if f_lower in ("ndvi", "ndbi"):
+        return -1.0, 1.0, 0.01
+
+    if "frak" in f_lower or (raw_min >= 0 and raw_max <= 1.0 and raw_max > 0):
+        return 0.0, 1.0, 0.01
+
+    span = raw_max - raw_min
+    if span <= 0:
+        return float(raw_min), float(raw_max), 0.01
+
+    if span > 1000:
+        unit = 100.0
+        step = 10.0
+    elif span > 200:
+        unit = 50.0
+        step = 5.0
+    elif span > 50:
+        unit = 10.0
+        step = 0.5
+    elif span > 10:
+        unit = 5.0
+        step = 0.1
+    elif span > 2:
+        unit = 1.0
+        step = 0.05
+    else:
+        unit = 0.1
+        step = 0.01
+
+    nice_min = math.floor(raw_min / unit) * unit
+    if raw_min >= 0:
+        nice_min = max(0.0, nice_min)
+    nice_max = math.ceil(raw_max / unit) * unit
+
+    if nice_min == int(nice_min):
+        nice_min = int(nice_min)
+    if nice_max == int(nice_max):
+        nice_max = int(nice_max)
+
+    return float(nice_min), float(nice_max), float(step)
+
+
+@lru_cache(maxsize=1)
+def global_feature_bounds() -> dict[str, dict[str, float]]:
+    """Batas simulasi min, max, dan step dari keseluruhan data historis."""
+    df = read_history()
+    bounds = {}
+    for feature in FEATURE_COLUMNS:
+        if feature in df.columns:
+            s = pd.to_numeric(df[feature], errors="coerce").dropna()
+            raw_min = float(s.min()) if not s.empty else 0.0
+            raw_max = float(s.max()) if not s.empty else 1.0
+        else:
+            raw_min, raw_max = 0.0, 1.0
+
+        nice_min, nice_max, step = calculate_nice_bounds(feature, raw_min, raw_max)
+        bounds[feature] = {
+            "min_x": nice_min,
+            "max_x": nice_max,
+            "step": step,
+        }
+    return bounds
+
 
 # ---------- API ----------
 @app.get("/api/filters")
@@ -186,11 +258,13 @@ def get_filters():
         "models": ["Model terpilih", *models],
     }
 
+
 @app.get("/api/timeseries")
 def get_timeseries(region: str = "all", model: str = "Model terpilih"):
     """Deret waktu historis dan forecast; tidak terpengaruh filter periode."""
     region = normalize_region(region)
     return {"historical": history_series(region), "forecast": forecast_series(region, model)}
+
 
 @app.get("/api/forecast")
 def get_forecast(region: str = "all", period: str = "all"):
@@ -206,9 +280,6 @@ def get_forecast(region: str = "all", period: str = "all"):
 @app.get("/api/history")
 def get_history(period: str = "all", region: str = "all"):
     """Baris historis (per koordinat) untuk satu periode, opsional per wilayah."""
-    # if period == "all":
-    #     # Seluruh periode = jutaan baris. Untuk deret waktu, buat endpoint agregat (rata-rata per periode).
-    #     raise HTTPException(400, "Parameter `period` wajib diisi untuk /api/history.")
     df = read_history()
     df = df[df[COL_PERIOD] == period]
     if normalize_region(region) != "all":
@@ -243,6 +314,7 @@ def get_feature_analysis(
             raise HTTPException(500, f"Kolom `{COL_REGION}` tidak ada di data historis.")
         rows = rows[rows[COL_REGION] == normalized_region]
 
+    global_bounds = global_feature_bounds()
     feature_summaries = []
     for feature, label in FEATURE_COLUMNS.items():
         if feature not in rows.columns or COL_LST not in rows.columns:
@@ -269,6 +341,12 @@ def get_feature_analysis(
         y = values[COL_LST]
         variance = x.var(ddof=0) if count else 0
         slope = x.cov(y) / x.var() if count > 1 and variance > 0 else None
+
+        bounds = global_bounds.get(
+            feature,
+            {"min_x": -1.0 if feature in ("NDVI", "NDBI") else 0.0, "max_x": 1.0, "step": 0.01},
+        )
+
         feature_summaries.append({
             "feature": feature,
             "label": label,
@@ -277,8 +355,9 @@ def get_feature_analysis(
             "excluded_interpolated": int(interpolated.sum()),
             "mean_x": float(x.mean()) if count else None,
             "mean_lst": float(y.mean()) if count else None,
-            "min_x": float(x.quantile(0.05)) if count else None,
-            "max_x": float(x.quantile(0.95)) if count else None,
+            "min_x": bounds["min_x"],
+            "max_x": bounds["max_x"],
+            "step": bounds["step"],
             "slope": float(slope) if slope is not None and pd.notna(slope) else None,
         })
 

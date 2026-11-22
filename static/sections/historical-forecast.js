@@ -35,7 +35,6 @@ export function init() {
       labels: [],
       datasets: [
         { label: "LST historis", data: [], borderColor: "#2878b5", backgroundColor: "rgba(40,120,181,.12)", pointRadius: 0, borderWidth: 2, tension: 0.2, spanGaps: true },
-        { label: "Aktual data test", data: [], borderColor: "#268c65", pointRadius: 2, borderWidth: 2, tension: 0.15, spanGaps: true },
         { label: "Prediksi data test", data: [], borderColor: "#8756a5", pointRadius: 2, borderWidth: 1.8, borderDash: [4, 3], tension: 0.15, spanGaps: true },
         { label: "LST forecast", data: [], borderColor: "#e67e22", backgroundColor: "rgba(230,126,34,.12)", pointRadius: 2, borderWidth: 2, borderDash: [6, 4], tension: 0.2, spanGaps: true },
       ],
@@ -70,7 +69,6 @@ export async function update(filters = {}) {
   });
   const forecastByPeriod = meanByPeriod(forecastRows, "periode", (row) => getForecastValue(row, filters.model));
 
-  const testActualByPeriod = meanByPeriod(testPredictions, "periode_target", (row) => toNumber(row.y_true));
   const testModelKey = filters.model === "Model terpilih" ? null : filters.model;
   const testPredictionByPeriod = testModelKey
     ? meanByPeriod(testPredictions, "periode_target", (row) => toNumber(row[testModelKey]))
@@ -78,15 +76,13 @@ export async function update(filters = {}) {
 
   const labels = [...new Set([
     ...historicalByPeriod.keys(),
-    ...testActualByPeriod.keys(),
     ...testPredictionByPeriod.keys(),
     ...forecastByPeriod.keys(),
   ])].sort();
   chart.data.labels = labels;
   chart.data.datasets[0].data = labels.map((period) => historicalByPeriod.get(period) ?? null);
-  chart.data.datasets[1].data = labels.map((period) => testActualByPeriod.get(period) ?? null);
-  chart.data.datasets[2].data = labels.map((period) => testPredictionByPeriod.get(period) ?? null);
-  chart.data.datasets[3].data = labels.map((period) => forecastByPeriod.get(period) ?? null);
+  chart.data.datasets[1].data = labels.map((period) => testPredictionByPeriod.get(period) ?? null);
+  chart.data.datasets[2].data = labels.map((period) => forecastByPeriod.get(period) ?? null);
   chart.options.plugins.title = {
     display: true,
     text: `Rata-rata LST historis dan forecast${filters.region && filters.region !== "all" ? ` | ${filters.region}` : " | DIY"}`,
